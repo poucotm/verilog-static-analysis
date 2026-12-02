@@ -5,7 +5,7 @@
 - pdftotext -raw 로 PDF 글자를 뽑아 다음을 확인한다.
   1. 쪽수, 글자가 거의 없는 중간 쪽 (빈 페이지, 큰 빈칸)
   2. 깨진 글자 (U+FFFD, 빈 네모)
-  3. 요약 표: 이슈 줄마다 NO·심각도·제목·위치·보기가 한 줄에 있는지 (줄바꿈되면 한 줄에 다 나오지 않는다)
+  3. 요약 표: 이슈 줄마다 NO·심각도·제목·보기가 한 줄에 있는지 (줄바꿈되면 한 줄에 다 나오지 않는다)
   4. 코드 블록(사이클 표, diff 등)의 줄 너비가 본문 폭을 넘는지 (오른쪽 잘림)
      PDF 글자 추출은 쪽 밖으로 나간 글자도 뽑으므로, md 줄의 표시 너비(한글 2칸)로 판단한다.
      본문 폭: 9pt(extarticle)에서 고정폭 139칸, 10pt에서 125칸 (build_pdf.sh와 같은 조건으로 고른다).
@@ -83,7 +83,7 @@ def main():
     ok = [l for l in rows if l.rstrip().endswith('보기')]
     if s < e and len(ok) != len(ids):
         problems += 1
-        print(f'요약 표: 이슈 {len(ids)}개 중 한 줄로 나온 줄 {len(ok)}개 (제목·위치 줄바꿈 의심)')
+        print(f'요약 표: 이슈 {len(ids)}개 중 한 줄로 나온 줄 {len(ok)}개 (제목 줄바꿈 의심)')
         for l in rows:
             if l not in ok:
                 print(f'  {l.strip()[:60]}')

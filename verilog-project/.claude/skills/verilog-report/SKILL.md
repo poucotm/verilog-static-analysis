@@ -1,6 +1,6 @@
 ---
 name: verilog-report
-description: Turns a verilog-review result file (reports/<top>_review_<date>.md) into a PDF report named with the top module and date. Writes, without blank pages, a boxed title (<TOP> RTL Analysis Report), an overview table with TOP, source folder, block function, analyzed source, analysis time, rule version, model, effort, elapsed time, and token usage, a die-layout design-structure figure, a summary table with V-001 numbers, 상/중/하 severity, short content, code location, and view links, and per-issue details starting with a [number | title] table. The report body and all user-facing responses are in Korean. Always use this skill when the user mentions a report, PDF, summarizing or sharing review results, or Korean requests such as 보고서, PDF, 결과 정리, 리뷰 결과 공유, or asks for a report after a verilog-review analysis.
+description: Turns a verilog-review result file (reports/<top>_review_<date>.md) into a PDF report named with the top module and date. Writes, without blank pages, a boxed title (<TOP> RTL Analysis Report), an overview table with TOP, source folder, block function, analyzed source, analysis time, rule version, model, effort, elapsed time, and token usage, a die-layout design-structure figure, a summary table with V-001 numbers, 상/중/하 severity, short content, and view links, and per-issue details starting with a [number | title] table and a severity / related signals / code location table. The report body and all user-facing responses are in Korean. Always use this skill when the user mentions a report, PDF, summarizing or sharing review results, or Korean requests such as 보고서, PDF, 결과 정리, 리뷰 결과 공유, or asks for a report after a verilog-review analysis.
 ---
 
 # Verilog Analysis Report
@@ -95,11 +95,12 @@ Copy the result file's summary table as is.
 ```markdown
 ## 요약
 
-| NO | 심각도 | 내용 | 위치 | 상세 |
-|:--:|:--:|:------------------------------------------:|:--:|:--:|
-| V-001 | 상 | srst 해제 직후 init 처리 후 ready가 1로 남아 입력 데이터 유실 | `rx_ctrl.v:97` | [보기](#v-001) |
+| NO | 심각도 | 내용 | 상세 |
+|:--:|:--:|:------------------------------------------:|:--:|
+| V-001 | 상 | srst 해제 직후 init 처리 후 ready가 1로 남아 입력 데이터 유실 | [보기](#v-001) |
 ```
-- Use only these five columns. No classification code or confidence columns.
+- Use only these four columns. No location, classification code, or confidence columns.
+- If the result file was made under older rules and its summary table has a 위치 column, copy it as is (do not move columns).
 - Order by number (the result file already numbers them 상 → 중 → 하).
 - If a title wraps onto two lines in the table (more than 45 Korean characters), shorten it while keeping the symptom words.
 - "보기" is a link to that issue's details.
@@ -111,9 +112,9 @@ Under `## 상세`, write each issue with a `###` heading, continuously. No page 
 ````markdown
 ### V-001 srst 해제 직후 init 처리 후 ready가 1로 남아 입력 데이터 유실 {#v-001}
 
-| 심각도 | 관련 신호 |
-|:--:|------------------------------------------|
-| 상 | `srst`, `init`, `state`, `ready` |
+| 심각도 | 관련 신호 | 위치 |
+|:--:|------------------------------------------|:--:|
+| 상 | `srst`, `init`, `state`, `ready` | `rx_ctrl.v:97` |
 
 #### 심각도 근거
 
@@ -160,8 +161,8 @@ cycle | 0 | 1 | 2 |
 
 - The anchor `{#v-001}` must match the summary table's `[보기](#v-001)` (lowercase).
 - Each item gets a `####` heading with its content as a new paragraph below. Items appear spaced apart in the PDF.
-- The top table is `심각도 | 관련 신호`. Copy the main related signals from the result file into the 관련 신호 cell as is.
-- **No code locations (`file:line`) in details.** Locations are only in the summary table. The body uses signal names only.
+- The top table is `심각도 | 관련 신호 | 위치`. Copy it from the result file as is.
+- **Code locations (`file:line`) only in the 위치 cell.** The rest of the body uses signal names only.
 - Do not show confidence.
 - Copy "심각도 근거" from the result file as is, condition number and sentence (e.g., `상-2: …`). The meaning of condition numbers is in the appendix.
 - Leave out items not in the result file; never create empty items.
@@ -224,7 +225,7 @@ At the very end of the report, add `## 부록: 점검 ID와 심각도 기준`. C
    - `check_pdf.py` checks the PDF **with text, not page images**. It prints only the page count and problems, ending with `점검 결과: 문제 없음` or `점검 결과: 문제 n건`:
      - blank or nearly empty pages in the middle
      - broken characters
-     - summary-table rows that do not come out on one line (title or 위치 wrapped → shorten the title)
+     - summary-table rows that do not come out on one line (title wrapped → shorten the title)
      - code-block lines (cycle tables, diffs) wider than the page (cut off on the right → shorten or split the line)
      - "보기" links without a matching `{#v-…}` heading
    - `open_folder.sh` opens `reports/pdf` with the new PDF selected (Windows Explorer, macOS Finder; Linux opens the folder only). If it prints `폴더 열기 생략` or fails, just go on; its result never changes the flow.

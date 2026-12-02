@@ -544,7 +544,7 @@ They are typically verified IP or another team's modules: **the code is present,
 | Both cause and effect of the problem are inside the graybox | Do not raise |
 
 - When citing graybox behavior as evidence in an issue body, describe only the behavior, like "그레이박스 `u_fft`는 `start` 후 3사이클에 `done`을 낸다".
-- Do not put graybox files in the **위치** column of the summary table.
+- Do not put graybox files in the **위치** cell of the details.
 
 ---
 
@@ -629,17 +629,17 @@ rx_top
 
 ## 요약
 
-| NO | 심각도 | 내용 | 위치 | 상세 |
-|:--:|:--:|:------------------------------------------:|:--:|:--:|
-| V-001 | 상 | srst 해제 직후 init 처리 후 ready가 1로 남아 입력 데이터 유실 | `rx_ctrl.v:97` | [보기](#v-001) |
+| NO | 심각도 | 내용 | 상세 |
+|:--:|:--:|:------------------------------------------:|:--:|
+| V-001 | 상 | srst 해제 직후 init 처리 후 ready가 1로 남아 입력 데이터 유실 | [보기](#v-001) |
 
 ## 상세
 
 ### V-001 <제목> {#v-001}
 
-| 심각도 | 관련 신호 |
-|:--:|------------------------------------------|
-| 상 | `srst`, `init`, `state`, `ready` |
+| 심각도 | 관련 신호 | 위치 |
+|:--:|------------------------------------------|:--:|
+| 상 | `srst`, `init`, `state`, `ready` | `rx_ctrl.v:97` |
 
 #### 심각도 근거
 
@@ -710,16 +710,15 @@ init → state → ready → 출력 ready
   - Example: `AXI-Stream으로 받은 샘플에 창 함수를 곱하고 누적해 프레임 단위 결과를 낸다. rx_ctrl이 프레임 경계와 ready를 제어하고, rx_dp가 곱셈·누적·포화를 처리한다.`
   - No code locations. Mention grayboxes and black boxes by name only. It is a table cell, so no line breaks.
 - **블랙박스 / 그레이박스**: count and module names. If none, "없음".
-- **룰 버전**: the rule version used for the analysis (the value in CLAUDE.md's "룰 버전" section) followed by one space and `@ POUCO`. Example: `v0.8.17 @ POUCO`
+- **룰 버전**: the rule version used for the analysis (the value in CLAUDE.md's "룰 버전" section) followed by one space and `@ POUCO`. Example: `v0.8.19 @ POUCO`
 - **TOP**: item name in uppercase `TOP`; value is the module name as is (case preserved).
 - **참고 스펙**: `analysis-spec.md` if it was used (confirmed in 3.0). **If no spec was used, omit this row.**
 - **분석 소스 / 분석시간 / 사용모델 / 노력 / 소요시간 / 토큰 사용량**: write `(측정 중)` in the result file; `session_usage.py --fill` in step 2 of 3.6 replaces them with real values (e.g., `총 12개 파일, 3,450줄`, `2026-10-29 14:10`, `Opus 5.5`, `medium`, `12분 30초`, `총 1.85M (출력 42K)`). If measurement fails, "측정 불가".
 - If there is unanalyzed scope or modules unused by top, add `| 미분석 범위 | … |` and `| top 미사용 모듈 | … |` rows at the end of the table.
 
 ### Summary table (요약)
-- Use only the five columns `NO | 심각도 | 내용 | 위치 | 상세`. There are no classification or confidence columns.
+- Use only the four columns `NO | 심각도 | 내용 | 상세`. There are no location, classification, or confidence columns (the location is in each detail's top table).
 - The **내용** column holds the issue title written by the "Titles" rule below.
-- **위치**: one representative location where the problem starts (`file:line`). Two at most, only if really needed.
 - Use the separator line exactly as in the example (wide 내용 column, all columns centered). No line breaks inside table cells.
 
 ### Titles
@@ -738,8 +737,9 @@ init → state → ready → 출력 ready
 - Item order (Korean item names): 심각도 근거 → 요약 → 발생 가능한 문제 → 문제 설명 → 신호 흐름 → 발생 조건 → 사이클 표 → 근거 → 수정 제안. Drop items that have nothing to say.
   - **사이클 표**: every issue where something happens over time, functional or optimization (section 6). Followed by the per-cycle reading lines.
   - **근거**: optimization issues only. Gain and cost (current vs. improved cycle comparison and added cost for cycles, width and share of unneeded cycles for power), and for an issue with no time axis the value or structure table that replaces the cycle table.
-- The table at the top of each detail is `심각도 | 관련 신호`. **관련 신호** lists only 2–5 main signal names directly involved (e.g., `srst`, `init`, `state`, `ready`). If a hierarchy path is needed, keep it short like `u_ctrl.ready`.
-- **Code locations (`file:line`) go only in the summary table's 위치 column.** Details contain no locations, only signal names (the fix diff is the exception).
+- The table at the top of each detail is `심각도 | 관련 신호 | 위치`. **관련 신호** lists only 2–5 main signal names directly involved (e.g., `srst`, `init`, `state`, `ready`). If a hierarchy path is needed, keep it short like `u_ctrl.ready`.
+- **위치**: one representative location where the problem starts (`file:line`). Two at most, joined with `, `, only if really needed.
+- **Code locations (`file:line`) go only in this 위치 cell.** The rest of the detail uses signal names only (the fix diff is the exception).
 - Signal flow joins signal names with `→`: `init → state → ready → 출력 ready`
 - **발생 조건**: one or two sentences giving the input order and timing that trigger it (and the spec/black-box condition it depends on, if any).
 
@@ -852,7 +852,7 @@ Go through the list below **from the top, in order**, and take the grade of the 
 - Raising lint-level items or simple missing signals as issues (when no scenario leads to a problem)
 - Generalities without a reachable path (scenario) ("CDC 위험이 있다", "리셋이 없어 위험하다", etc.)
 - Classification codes, classification columns, or confidence marks
-- Code locations (`file:line`) in details (except the fix diff)
+- Code locations (`file:line`) in the summary table, or in details outside the 위치 cell (except the fix diff)
 - Conclusions drawn only from previous results without checking the current code
 - Modifying RTL
 - Silently omitting scope that could not be analyzed
