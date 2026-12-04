@@ -1,6 +1,6 @@
 ---
 name: verilog-report
-description: Turns a verilog-review result file (reports/<top>_review_<date>.md) into a PDF report named with the top module and date. Writes, without blank pages, a boxed title (<TOP> RTL Analysis Report), an overview table with TOP, source folder, block function, analyzed source, analysis time, rule version, model, effort, elapsed time, and token usage, a die-layout design-structure figure, a summary table with V-001 numbers, 상/중/하 severity, short content, and view links, and per-issue details starting with a [number | title] table and a severity / related signals / code location table. The report body and all user-facing responses are in Korean. Always use this skill when the user mentions a report, PDF, summarizing or sharing review results, or Korean requests such as 보고서, PDF, 결과 정리, 리뷰 결과 공유, or asks for a report after a verilog-review analysis.
+description: Turns a verilog-review result file (reports/<top>_review_<date>.md) into a PDF report named with the top module and date. Writes, without blank pages, a boxed title (<TOP> RTL Analysis Report), an overview table with TOP, source folder, block function, analyzed source, analysis time, rule version, model, effort, elapsed time, and token usage, a die-layout design-structure figure, a summary table with V-001 numbers, 상/중/하 severity, short content, and view links, and per-issue details starting with a [number | title] table and a table with severity and related signals plus a code-location row. The report body and all user-facing responses are in Korean. Always use this skill when the user mentions a report, PDF, summarizing or sharing review results, or Korean requests such as 보고서, PDF, 결과 정리, 리뷰 결과 공유, or asks for a report after a verilog-review analysis.
 ---
 
 # Verilog Analysis Report
@@ -112,9 +112,10 @@ Under `## 상세`, write each issue with a `###` heading, continuously. No page 
 ````markdown
 ### V-001 srst 해제 직후 init 처리 후 ready가 1로 남아 입력 데이터 유실 {#v-001}
 
-| 심각도 | 관련 신호 | 위치 |
-|:--:|------------------------------------------|:--:|
-| 상 | `srst`, `init`, `state`, `ready` | `rx_ctrl.v:97` |
+| 심각도 | 관련 신호 |
+|:--:|------------------------------------------|
+| 상 | `srst`, `init`, `state`, `ready` |
+| 위치 | `rx_ctrl.v:97` |
 
 #### 심각도 근거
 
@@ -161,8 +162,8 @@ cycle | 0 | 1 | 2 |
 
 - The anchor `{#v-001}` must match the summary table's `[보기](#v-001)` (lowercase).
 - Each item gets a `####` heading with its content as a new paragraph below. Items appear spaced apart in the PDF.
-- The top table is `심각도 | 관련 신호 | 위치`. Copy it from the result file as is.
-- **Code locations (`file:line`) only in the 위치 cell.** The rest of the body uses signal names only.
+- The top table has the header `심각도 | 관련 신호`, the row with the severity and signals, and then a `위치 | file:line` row. Copy it from the result file as is (a result file made under older rules with a `위치` column is copied as is too).
+- **Code locations (`file:line`) only in the 위치 row.** The rest of the body uses signal names only.
 - Do not show confidence.
 - Copy "심각도 근거" from the result file as is, condition number and sentence (e.g., `상-2: …`). The meaning of condition numbers is in the appendix.
 - Leave out items not in the result file; never create empty items.
@@ -204,14 +205,14 @@ At the very end of the report, add `## 부록: 점검 ID와 심각도 기준`. C
 
 ## 5. PDF generation
 
-**Keep the number of calls small.** Every tool call re-reads the whole conversation (about 150K tokens after an analysis), which costs far more than any single step here. The normal flow is exactly three calls after the skill is loaded: **(A) one Bash call** that writes the report, converts, checks, and opens the folder → **(B) Read page 1 of the PDF** → **(C) the final report** (section 6). Do not look at the template, the result file, or the report before (A); everything needed is in the command below.
+**Keep the number of calls small.** Every tool call re-reads the whole conversation (about 150K tokens after an analysis), which costs far more than any single step here. The normal flow is exactly three calls after the skill is loaded: **(A) one Bash call** that writes the report, converts, and checks → **(B) Read page 1 of the PDF** → **(C) the final report** (section 6). Do not look at the template, the result file, or the report before (A); everything needed is in the command below.
 
-1. **(A) Write, convert, check, and open in one Bash call.** The result file already has the report structure (`verilog-review` section 7 uses `assets/report_template.md` as its format), so the report `.md` is the result file with the title line replaced and the appendix (3.7) appended. Fill in `<top>`, `<TOP>` (top name in upper case), and `<date tag>`, and run as is:
+1. **(A) Write, convert, and check in one Bash call.** The result file already has the report structure (`verilog-review` section 7 uses `assets/report_template.md` as its format), so the report `.md` is the result file with the title line replaced and the appendix (3.7) appended. Fill in `<top>`, `<TOP>` (top name in upper case), and `<date tag>`, and run as is:
    ```bash
    s=.claude/skills/verilog-report; r=reports/pdf/<top>_report_<date tag>
    mkdir -p reports/pdf && { echo "# <TOP> RTL Analysis Report"; tail -n +2 reports/<top>_review_<date tag>.md; echo; sed -n '/^## 부록/,$p' $s/assets/report_template.md; } > $r.md
    bash $s/scripts/build_pdf.sh $r.md; e=$?; echo "build exit=$e"
-   if [ $e = 0 ]; then py=$(command -v python || command -v python3); "$py" $s/scripts/check_pdf.py $r.md $r.pdf; bash $s/scripts/open_folder.sh $r.pdf; fi
+   if [ $e = 0 ]; then py=$(command -v python || command -v python3); "$py" $s/scripts/check_pdf.py $r.md $r.pdf; fi
    ```
    - `build_pdf.sh` makes a `.pdf` with the same name: body 9pt, margins 12mm, title box, grid tables, section/issue/item heading styles, design-structure figure.
    - **Fonts: the bundled fonts in `assets/fonts/` are used directly by path.** The output looks the same on any PC, and no font installation is needed.
@@ -228,13 +229,12 @@ At the very end of the report, add `## 부록: 점검 ID와 심각도 기준`. C
      - summary-table rows that do not come out on one line (title wrapped → shorten the title)
      - code-block lines (cycle tables, diffs) wider than the page (cut off on the right → shorten or split the line)
      - "보기" links without a matching `{#v-…}` heading
-   - `open_folder.sh` opens `reports/pdf` with the new PDF selected (Windows Explorer, macOS Finder; Linux opens the folder only). If it prints `폴더 열기 생략` or fails, just go on; its result never changes the flow.
 2. **Handling by `build exit`**:
    - `0`: PDF created; go to step 3.
    - `2` (tools missing), `3` (no Korean font): **ask the user** following 5.1.
    - Other errors (LaTeX errors, etc.): if the error message shows something fixable in the Markdown, fix it and run the `build_pdf.sh` and `check_pdf.py` lines again in one call; if it still fails, finalize the `.md` as the report and tell the user the error.
 3. **(B) Read only page 1 of the PDF** (`pages: "1"`) to check the title box, overview table, Korean/Latin spacing, and the design-structure figure (half a page or less, box names readable). Read page 2 too, in the same Read, only if the figure continues there. **Do not Read any other page.**
-   - If `check_pdf.py` reported problems, fix the `.md` (only the lines it named) and run the `build_pdf.sh` and `check_pdf.py` lines again **in one Bash call**. Do not run `open_folder.sh` again (the open folder shows the rebuilt file). Read a page image again only when the fix changed page 1 or the figure, or when a problem's cause cannot be found from the script output (then only that page).
+   - If `check_pdf.py` reported problems, fix the `.md` (only the lines it named) and run the `build_pdf.sh` and `check_pdf.py` lines again **in one Bash call**. Read a page image again only when the fix changed page 1 or the figure, or when a problem's cause cannot be found from the script output (then only that page).
    - If it printed `pdftotext 없음`, do not install anything: Read pages 1–3 instead and check what is visible there.
    - If there are no problems, go straight to the final report (section 6) in the next response; do not make other calls.
 4. If `.md` editing is needed, keep it to the problem lines: the report body must stay faithful to the result file (section 4).
@@ -268,5 +268,5 @@ Question (send in Korean as is):
 ## 6. Final report
 
 Tell the user only the following, briefly, in Korean.
-- path of the generated PDF (if no PDF could be made, the `.md` path and the reason), and `보고서 폴더를 열었습니다.` if `open_folder.sh` printed `폴더 열기:`
+- path of the generated PDF (if no PDF could be made, the `.md` path and the reason)
 - count per severity and titles of severity "상" issues

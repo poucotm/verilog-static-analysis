@@ -237,6 +237,8 @@ function Table(tbl)
       local s = c and to_latex(c.contents) or ''
       if row.head then
         s = '\\textbf{' .. s .. '}'
+      elseif i == 1 and s == '위치' then
+        s = '\\cellcolor{tblhead}\\textbf{' .. s .. '}'   -- 상세 표의 위치 행: 이름 칸을 머리 행처럼
       elseif SEV_COLOR[s] then
         s = '\\textcolor{' .. SEV_COLOR[s] .. '}{\\textbf{' .. s .. '}}'   -- 심각도 상/중/하는 색 글자
       end

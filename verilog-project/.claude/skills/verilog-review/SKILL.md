@@ -544,7 +544,7 @@ They are typically verified IP or another team's modules: **the code is present,
 | Both cause and effect of the problem are inside the graybox | Do not raise |
 
 - When citing graybox behavior as evidence in an issue body, describe only the behavior, like "그레이박스 `u_fft`는 `start` 후 3사이클에 `done`을 낸다".
-- Do not put graybox files in the **위치** cell of the details.
+- Do not put graybox files in the **위치** row of the details.
 
 ---
 
@@ -637,9 +637,10 @@ rx_top
 
 ### V-001 <제목> {#v-001}
 
-| 심각도 | 관련 신호 | 위치 |
-|:--:|------------------------------------------|:--:|
-| 상 | `srst`, `init`, `state`, `ready` | `rx_ctrl.v:97` |
+| 심각도 | 관련 신호 |
+|:--:|------------------------------------------|
+| 상 | `srst`, `init`, `state`, `ready` |
+| 위치 | `rx_ctrl.v:97` |
 
 #### 심각도 근거
 
@@ -737,9 +738,9 @@ init → state → ready → 출력 ready
 - Item order (Korean item names): 심각도 근거 → 요약 → 발생 가능한 문제 → 문제 설명 → 신호 흐름 → 발생 조건 → 사이클 표 → 근거 → 수정 제안. Drop items that have nothing to say.
   - **사이클 표**: every issue where something happens over time, functional or optimization (section 6). Followed by the per-cycle reading lines.
   - **근거**: optimization issues only. Gain and cost (current vs. improved cycle comparison and added cost for cycles, width and share of unneeded cycles for power), and for an issue with no time axis the value or structure table that replaces the cycle table.
-- The table at the top of each detail is `심각도 | 관련 신호 | 위치`. **관련 신호** lists only 2–5 main signal names directly involved (e.g., `srst`, `init`, `state`, `ready`). If a hierarchy path is needed, keep it short like `u_ctrl.ready`.
-- **위치**: one representative location where the problem starts (`file:line`). Two at most, joined with `, `, only if really needed.
-- **Code locations (`file:line`) go only in this 위치 cell.** The rest of the detail uses signal names only (the fix diff is the exception).
+- The table at the top of each detail has the header `심각도 | 관련 신호`, one row with the severity and the signals, and then a `위치 | file:line` row. **관련 신호** lists only 2–5 main signal names directly involved (e.g., `srst`, `init`, `state`, `ready`). If a hierarchy path is needed, keep it short like `u_ctrl.ready`.
+- **위치** row: one representative location where the problem starts (`file:line`). Two at most, joined with `, `, only if really needed.
+- **Code locations (`file:line`) go only in this 위치 row.** The rest of the detail uses signal names only (the fix diff is the exception).
 - Signal flow joins signal names with `→`: `init → state → ready → 출력 ready`
 - **발생 조건**: one or two sentences giving the input order and timing that trigger it (and the spec/black-box condition it depends on, if any).
 
@@ -852,7 +853,7 @@ Go through the list below **from the top, in order**, and take the grade of the 
 - Raising lint-level items or simple missing signals as issues (when no scenario leads to a problem)
 - Generalities without a reachable path (scenario) ("CDC 위험이 있다", "리셋이 없어 위험하다", etc.)
 - Classification codes, classification columns, or confidence marks
-- Code locations (`file:line`) in the summary table, or in details outside the 위치 cell (except the fix diff)
+- Code locations (`file:line`) in the summary table, or in details outside the 위치 row (except the fix diff)
 - Conclusions drawn only from previous results without checking the current code
 - Modifying RTL
 - Silently omitting scope that could not be analyzed
