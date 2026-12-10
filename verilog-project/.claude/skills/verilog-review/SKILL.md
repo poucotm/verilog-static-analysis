@@ -258,6 +258,11 @@ To cover the same scope in the same order every session, follow the order below 
 - `OK` : checked, no issue
 - `V-00n` : issue number (if a cell yields several issues, list them all like `V-001, V-004`)
 
+**No limit on the number of issues.** There is no target or maximum count; raise every problem that is proven (3.4). The bar is the proof, not the count.
+- A cell is `OK` only after its questions in (5) have been asked for **every** relevant row of that module (every FSM, wait point, counter, buffer, stream, configuration value, arithmetic result, `매 클럭` register) — not after the first candidate is dropped.
+- **Do not stop a check at its first issue.** After a cell yields an issue, keep going through the remaining rows of that check; one cell can hold several issues.
+- **Different root causes are different issues**, even if they show the same symptom or sit in the same module. Join problems into one issue only when one fix removes all of them.
+
 Numbers are assigned in 3.5, so during checks use temporary names (e.g., `ctrl-M2-a`) and replace them with numbers after 3.5.
 **Do not write the result file until every cell is filled.**
 
@@ -287,6 +292,8 @@ Numbers are assigned in 3.5, so during checks use temporary names (e.g., `ctrl-M
 - For optimization candidates, also show a cycle table whenever the waste shows over time (idle cycles, loads or toggling in unneeded cycles, a condition that is never true in the cycle it is tested); otherwise write structural evidence as a value or structure table. For cycle candidates, write the current vs. improved cycle comparison and the added cost (4.9 A). For power candidates, write the width involved and the share of cycles in which the load or toggling is unneeded (4.9 C).
 - If the path or evidence does not hold, drop the candidate. Do not record why it was dropped. That cell becomes `OK`.
 - For each proven issue, decide severity and the condition number (e.g., `상-2`) with section 7 "심각도 판정 절차" (severity procedure).
+
+**Same-pattern sweep** — after all cells are filled and before the fix re-check, take each proven issue and look for the **same kind of cause elsewhere**: the other FSMs, counters, buffers, channels/lanes, `generate` copies, parameter configurations, and modules that use the same handshake or the same configuration value. Prove each new candidate the same way (3.4) and raise it as its own issue, or as part of the original issue only if one fix covers both. Update the cells it falls in.
 
 **Fix re-check** — after every issue has its fix diff, and before 3.5:
 1. Assume **all** proposed fixes are applied together. List the blocks they change and the logic that reads any changed signal.
@@ -868,6 +875,7 @@ Go through the list below **from the top, in order**, and take the grade of the 
 - Modifying RTL
 - Silently omitting scope that could not be analyzed
 - Reordering the 3.3 checklist or skipping checks; writing the result file before all coverage cells are filled
+- Aiming at a number of issues, stopping a check at its first issue, or folding problems with different root causes into one issue
 - Deciding severity without a condition number from the severity procedure
 - A functional issue without a cycle table (the only exception is an M15 issue shown with concrete values, 3.4); a cycle table without its reading lines
 - Verilog expressions or shorthand cycle labels in the prose of 요약 / 발생 가능한 문제 / 문제 설명
