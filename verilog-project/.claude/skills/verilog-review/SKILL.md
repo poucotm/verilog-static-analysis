@@ -37,7 +37,7 @@ This classification is only a viewpoint for analysis. Do not write a classificat
 ## 1. Principles
 
 - **No tools**: do not run simulators, lint, synthesis, or formal tools. Do not create testbench or assertion files. Only read and search files.
-- **Analyze the comment-free copy only**: the analysis reads `reports/.nocomment/`, a copy of the source folder with every comment blanked out (3.0 (1) step 0). Line numbers are the same as the original. Never open or Grep the original `.v` `.sv` `.vh` `.svh` files (or include files `.inc` `.h` `.vinc` `.svi`) in the source folder; the only exception is copying diff lines in the fix proposal (section 7). Code comments are never evidence or design intent.
+- **Analyze the comment-free copy only**: the analysis reads `reports/.nocomment/`, a copy of the source folder with every comment blanked out (3.0 (1) step 0). Line numbers are the same as the original. Never open or Grep the original `.v` `.sv` `.vh` `.svh` files (or include files `.inc` `.h` `.vinc` `.svi`) in the source folder, not even for the fix diff: the diff is written from the copy (section 7 "Fix proposal"). Code comments are never evidence or design intent.
   - Pragma comments (`synopsys`, `synthesis`, `pragma`, `translate_off`/`translate_on`, `full_case`, `parallel_case`, etc.) are kept in the copy. Read and apply them: code between `translate_off` and `translate_on` is not hardware.
   - Paths in the result file (위치, coverage, notes) are the original paths in the source folder, not `reports/.nocomment/…`.
   - **Always pass `reports/.nocomment` as the path of every Glob and Grep.** A folder whose name starts with `.` is skipped by searches from the project folder, and such a search would find only the original files with comments.
@@ -81,11 +81,16 @@ This classification is only a viewpoint for analysis. Do not write a classificat
 Once top is set (and the source folder, `source` by default), show the composition below and ask for confirmation **before the actual analysis**. **Do not start the analysis until the user confirms the composition is correct.** Record the start time (step 0 of 3.1) only after that answer: 소요시간 counts only the actual analysis, not the pre-check scan or the time spent waiting for the answer. There is no question about the PDF report: it is **always** made after the analysis (3.6).
 
 **(1) Quick composition scan** — do not read logic; only skim module definitions and instances.
-0. Make the comment-free copy of the source folder — this is the first step after the user asks to start the analysis (never at session start or before the guide): `python .claude/skills/verilog-review/scripts/strip_comments.py --src <source folder> --out reports/.nocomment`. It deletes and rebuilds `reports/.nocomment/` every time. Do every Glob/Grep below on this copy, **with `reports/.nocomment` as the search path** (same folder structure, so `graybox/` stays), so commented-out modules and instances are not counted.
-   - If `python` is missing, try `python3` once more. If that also fails, do not analyze: tell the user that Python is needed to make the comment-free copy, and stop.
-1. Glob the `*.v` `*.sv` `*.vh` `*.svh` files with `reports/.nocomment` as the path (the copy of the source folder). Include files (`.inc` `.h` `.vinc` `.svi`) are in the copy too.
-2. Grep for `module <name>` definitions and build a module → file table. Mark modules in files inside a `graybox` folder as grayboxes (section 5.5).
-3. In each module, find instance statements (`<module> [#(...)] <instance> (`) and, following from top, collect the modules in use. Keywords (`if`, `assign`, `always`, etc.) and function/task calls are not instances. Read short snippets only for ambiguous lines.
+0. **Make the comment-free copy and scan the composition in one Bash call** — this is the first step after the user asks to start the analysis (never at session start or before the guide):
+   ```bash
+   py=$(command -v python || command -v python3); "$py" .claude/skills/verilog-review/scripts/strip_comments.py --src <source folder> --out reports/.nocomment --top <top>
+   ```
+   - It deletes and rebuilds `reports/.nocomment/` every time (same folder structure, so `graybox/` stays; include files `.inc` `.h` `.vinc` `.svi` are copied too), then prints `[구성 스캔]` from the copy, so commented-out modules and instances are not counted: files with line counts (`[graybox]` marks), module/interface definitions, instances per module (module, instance name, `file:line`), `` `include `` files (`(사본에 없음)` when missing), and the classification followed from top (분석 / 그레이박스 / 블랙박스 / 미사용 / 중복 정의, with hierarchical instance paths). If top has no definition, it prints the modules that nothing instantiates.
+   - **Steps 1–4 use this output; do not Glob, Grep, or Read files to repeat them.** Each extra call re-reads the whole conversation.
+   - If Python is missing, do not analyze: tell the user that Python is needed to make the comment-free copy, and stop.
+1. Files and line counts: from the scan's `파일` list.
+2. Module → file table: from `모듈 정의`. Modules in files inside a `graybox` folder are grayboxes (section 5.5).
+3. Modules in use: from `인스턴스` and `분류`. The scan finds `<module> [#(...)] <instance> [array] (` statements and skips statements starting with keywords, so function/task calls are not counted. Only when a line is ambiguous (e.g., an instance inside a `` `ifdef `` or a macro), read those lines, **all ambiguous lines in one call** (e.g., one `sed -n '12,20p;88,95p' <file>` per file, chained in one Bash call).
 4. Classify:
    - **분석** (analyzed): reachable from top, defined outside graybox
    - **그레이박스** (graybox): reachable from top, defined inside a graybox folder
@@ -143,7 +148,10 @@ Message format (sent in Korean exactly like this; drop rows for categories that 
 - Use the confirmed composition as is in steps 1–2 of 3.1. If you find something during analysis that differs from the confirmed composition (a missed instance, etc.), analyze according to the actual code and state what differed, separately, in the 3.6 user report.
 
 ### 3.1 Understand the structure
-0. **Record the analysis start time.** Before reading source files, run `date -u +%Y-%m-%dT%H:%M:%SZ` and keep the output as a working note. It is used in 3.6 to compute 분석시간, 소요시간, and 토큰 사용량. Run it in the first response after the user's last answer in 3.0, never during the pre-check.
+0. **Record the analysis start time and the existing result files in one call.** Before reading source files, run the command below and keep both outputs as working notes. The time is used in 3.6 to compute 분석시간, 소요시간, and 토큰 사용량. The file list decides the result file name (`_2`, `_3` when today's name already exists, section 2), so **do not list `reports/` again before writing**. Run it in the first response after the user's last answer in 3.0, never during the pre-check. Read the source files in the same response (parallel calls).
+   ```bash
+   date -u +%Y-%m-%dT%H:%M:%SZ; date +%Y%m%d; ls reports/*_review_*.md 2>/dev/null
+   ```
 1. Build the module hierarchy by following instances from top. Start from the composition confirmed in 3.0. (This becomes the `hier` block in section 7 "설계 구조".)
 2. Identify black boxes (section 5) and grayboxes (section 5.5). Use the classification confirmed in 3.0.
 3. Summarize clock domains and reset structure (sync/async, release order, soft reset/flush).
@@ -310,7 +318,7 @@ Numbers are assigned in 3.5, so during checks use temporary names (e.g., `ctrl-M
 3. Replace temporary names in the coverage table with numbers. If any cell is still empty, finish that check.
 
 ### 3.6 Wrap-up
-1. Before writing, reread each issue's prose as a reader who has not seen the code, and rewrite what breaks the section 7 "Writing style" rules. Also check each "수정 제안" against the section 7 "Fix proposal" rules: can the code be fixed from the diff alone? Then write `reports/<top>_review_<YYYYMMDD>.md` (section 7 format). Leave the six overview cells **분석 소스, 분석시간, 사용모델, 노력, 소요시간, 토큰 사용량** as `(측정 중)`.
+1. Before writing, reread each issue's prose as a reader who has not seen the code, and rewrite what breaks the section 7 "Writing style" rules. Also check each "수정 제안" against the section 7 "Fix proposal" rules: can the code be fixed from the diff alone? Then write `reports/<top>_review_<YYYYMMDD>.md` (section 7 format), named from the file list noted in 3.1 step 0 without listing `reports/` again. Leave the six overview cells **분석 소스, 분석시간, 사용모델, 노력, 소요시간, 토큰 사용량** as `(측정 중)`.
 2. **After the result file is fully written, as the very last tool call of the analysis**, run the measurement script to fill the six cells, **and in the same Bash call make the PDF report** (`verilog-report` `make_report.sh`). Use the session's source folder and the time recorded in step 0 of 3.1.
    ```bash
    py=$(command -v python || command -v python3); "$py" .claude/skills/verilog-review/scripts/session_usage.py --src <소스 폴더> --since <분석 시작 시각> --fill reports/<top>_review_<YYYYMMDD>.md
@@ -791,8 +799,10 @@ The diff must be **complete enough to apply as it is**. A reader should be able 
 - **Include every line that changes**: the declaration of each new signal, its reset or initial value, and every place that uses it. Do not show only the key line.
 - **Do not cut a block open**: if the diff shows the opening of an `always`, `function`, `case`, `generate`, or `begin`, it also shows its closing line. A long unchanged middle part may be shortened to one line `// ... (변경 없음)`; never drop it silently.
 - **Several places → several diff blocks**, in source order. Above each block write one Korean line saying which part it is (e.g., `신호 선언`, `쓰기 쪽 always 블록`, `rdpop 조건`).
-- **Copy original lines exactly as in the source** (indentation, names, spacing). Context lines start with a space, removed lines with `-`, added lines with `+`.
-  - Take the context and `-` lines from the **original** file (with its comments), so the diff applies to it as is. Open only the diff range with Read offset/limit, after the issue is already proven. The comments in those lines are not evidence.
+- **Copy code lines exactly as in the copy** (`reports/.nocomment/`, already read during the analysis; indentation, names, spacing). Context lines start with a space, removed lines with `-`, added lines with `+`.
+  - Take the context and `-` lines from the **comment-free copy**, not the original: do not open the original file for the diff (one more call that re-reads the whole conversation). The line numbers are the same as the original, so the reader can find the place.
+  - Drop comment-only lines (blank in the copy) from the context; keep a blank line only where it separates code. Do not write `// …` comments of the original back in; the copy has none. The `// ... (변경 없음)` marker is still allowed.
+  - A line that had a trailing comment in the original is shown without it; this is expected, and the reader applies the change by the code.
 - **Show that the fix works**: below the diff, write one or two lines saying which cycle of the cycle table changes and to what value (e.g., `수정 후: cycle 5에서 wrstt가 0으로 남아 두 번째 프레임이 생기지 않는다`). If the change is not obvious from that, add a short "수정 후" cycle table.
 - **State side effects**: if the fix adds a cycle of latency, changes the timing of another signal, or needs a matching change elsewhere (a parent module, a delay chain length), say so and include that change in the diff.
 - **One fix as a diff**: if there are alternatives (other ways to fix the same problem), show the recommended one as the diff and mention the others in one line each. A further improvement beyond this issue is not an alternative: put it in the diff or raise it as its own issue (3.4 "Fix re-check").
@@ -887,7 +897,7 @@ Go through the list below **from the top, in order**, and take the grade of the 
 - A fix diff that shows only the key line, cuts a block open, or leaves out the declaration of a new signal
 - Mentioning a further improvement only in words, without a diff or its own issue
 - Reusing working notes, tables, coverage, or conclusions from an earlier analysis in the same session
-- Reading or grepping the original source files instead of `reports/.nocomment/` (except copying diff lines), or using code comments as evidence
+- Reading or grepping the original source files instead of `reports/.nocomment/` (the fix diff included), or using code comments as evidence
 - Filling M1, M7, M9, M11, M12, or M13 cells before every row of the 3.2 tables they depend on has been judged
 - Asserting black-box internal behavior by guessing
 - Raising problems that start and end inside a graybox; proposing fixes to graybox code

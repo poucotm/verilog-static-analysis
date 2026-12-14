@@ -105,7 +105,7 @@
 
 ## 도구 사용
 - **분석은 코드를 읽어서만 한다 (정적 분석).** 시뮬레이터(iverilog, verilator 등), lint, 합성 도구(yosys 등), 정형 검증 도구는 설치되어 있어도 실행하지 않는다. 테스트벤치나 assertion 파일도 만들지 않는다.
-- 분석 중 쓰는 것은 파일 읽기와 검색(Read, Grep, Glob 등)뿐이다. 예외로 세 명령은 실행한다: 주석을 지운 분석용 사본 만들기(`.claude/skills/verilog-review/scripts/strip_comments.py`, 소스 원본은 읽기만 하고 사본을 `reports/.nocomment/`에 만든다. 분석 시작 요청 후 사전 확인 첫 단계에서만 실행한다), 분석 시작 시각 기록(`date -u +%Y-%m-%dT%H:%M:%SZ`), `.claude/skills/verilog-review/scripts/session_usage.py` (소스 파일 줄 수를 세고 세션 로그를 읽기만 한다).
+- 분석 중 쓰는 것은 파일 읽기와 검색(Read, Grep, Glob 등)뿐이다. 예외로 세 명령은 실행한다: 주석을 지운 분석용 사본 만들기와 구성 스캔(`.claude/skills/verilog-review/scripts/strip_comments.py --top <top>`, 소스 원본은 읽기만 하고 사본을 `reports/.nocomment/`에 만든 뒤 모듈 정의·인스턴스·분류를 출력한다. 분석 시작 요청 후 사전 확인 첫 단계에서만 실행한다), 분석 시작 시각과 기존 결과 파일 기록(`date -u +%Y-%m-%dT%H:%M:%SZ; date +%Y%m%d; ls reports/*_review_*.md`, 한 번의 호출), `.claude/skills/verilog-review/scripts/session_usage.py` (소스 파일 줄 수를 세고 세션 로그를 읽기만 한다).
 - PDF 변환에만 pandoc + xelatex를 쓴다. 없으면 설치할지, Markdown 보고서로 마칠지 사용자에게 묻는다 (`verilog-report` 5.1). 묻기 전에는 설치하지 않는다.
 - PDF 보고서는 분석 마지막 측정 명령과 같은 Bash 호출에서 `.claude/skills/verilog-report/scripts/make_report.sh`로 만들고, `check_pdf.py`로 글자로만 점검한다. 쪽 이미지는 보지 않는다 (`verilog-report` 5장). 점검에 문제가 있을 때만 `verilog-report` skill을 불러 보고서 `.md`만 고친다 (결과 파일은 고치지 않는다).
 - 실행 환경이 Windows일 수 있다. 셸 명령은 Bash(Git Bash) 기준으로 쓰고, 경로는 `/` 구분자를 사용한다.
@@ -122,7 +122,7 @@
 ## Verilog 분석
 - 코드 리뷰, 잠재 버그 탐색, 신호 흐름 분석 요청은 `verilog-review` skill의 절차를 따른다. 직접 실행: `/verilog-review`
 - 분석의 초점은 lint나 단순 신호 누락이 아니라, 신호 간 관계와 흐름을 따라가야 보이는 잠재 문제(출력 결과 이상, 멈춤·교착, 잘못된 state, 이벤트 유실·중복, 리셋 의존 오동작, 버퍼 넘침, 순서·개수 어긋남, 연산 값 범위 초과)와 최적화되지 않은 구조(면적뿐 아니라 지연·처리율, 전력·클럭 게이팅 관점 포함)를 정적으로 찾아 사이클 표로 입증하는 것이다.
-- **분석은 주석을 지운 사본(`reports/.nocomment/`)으로 한다.** 코드 주석은 읽지 않고 근거로도 쓰지 않는다. 합성에 영향을 주는 pragma 주석(`synopsys`, `synthesis`, `translate_off` 등)은 사본에 남겨 반영한다. 줄 번호는 원본과 같고, `파일:라인`은 원본 경로로 쓴다. 스펙(`analysis-spec.md`)은 사본 없이 원본을 읽되 `<!-- -->` 주석 안은 무시한다.
+- **분석은 주석을 지운 사본(`reports/.nocomment/`)으로 한다.** 코드 주석은 읽지 않고 근거로도 쓰지 않는다. 합성에 영향을 주는 pragma 주석(`synopsys`, `synthesis`, `translate_off` 등)은 사본에 남겨 반영한다. 줄 번호는 원본과 같고, `파일:라인`은 원본 경로로 쓴다. 수정 제안 diff도 사본의 코드 줄로 쓰고, 이를 위해 원본을 열지 않는다. 스펙(`analysis-spec.md`)은 사본 없이 원본을 읽되 `<!-- -->` 주석 안은 무시한다.
 - 분석은 매번 지정한 소스 폴더와 top 기준 전체 분석이다. 이전 분석과 비교하는 증분 분석은 하지 않는다. 같은 세션에서 다시 분석할 때도 앞 분석의 작업 노트·결과·결론을 쓰지 않고 처음부터 다시 분석한다 (`verilog-review` 2장).
 - 분석 결과는 `reports/<top>_review_<YYYYMMDD>.md` 하나만 만든다. 같은 날 다시 분석하면 `_2`, `_3`을 붙이고 덮어쓰지 않는다.
 - 이슈는 `V-001` 번호, 심각도 상/중/하, 증상이 드러나는 짧은 제목, 대표 코드 위치로 정리한다. 분류 코드와 확신도는 쓰지 않는다.
