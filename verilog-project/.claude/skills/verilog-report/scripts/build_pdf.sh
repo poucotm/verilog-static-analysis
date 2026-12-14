@@ -220,5 +220,47 @@ fi
 src_label="PC 설치 글꼴"; [ "$bundle" = 1 ] && src_label="번들 글꼴(assets/fonts)"
 echo "폰트: 한글 $mainfont (가로 ${kostretch}, $komode), 영문 ${latinfont:-$mainfont}, 고정폭 $monofont — $src_label" >&2
 
-pandoc "${args[@]}"
+# 글꼴에 없는 글자(↛, ∧, ☐ 등) 자동 대체
+#  xelatex의 "Missing character" 경고에서 글자를 모아, 1차로 본문 한글 글꼴, 그래도 없으면 고정폭 글꼴로 그려 다시 변환한다.
+#  (번들 D2Coding은 화살표·논리·도형 기호를 대부분 갖고 있다) 끝까지 없는 글자만 "글꼴에 없는 글자:"로 알린다.
+log="$(mktemp "${TMPDIR:-/tmp}/verilog_pandoc.XXXXXX")"
+trap 'rm -f "$tmp" "$kohdr" "$log"' EXIT
+run_pandoc() {
+  local rc=0
+  pandoc "${args[@]}" 2>"$log" || rc=$?
+  grep -v 'Missing character' "$log" >&2 || true
+  return $rc
+}
+# 경고 줄 "There is no ↛ (U+219B) in font ..." 에서 "글자 코드" 쌍을 뽑는다
+missing_codes() { sed -n 's/.*Missing character: There is no \(.*\) (U+\([0-9A-Fa-f]*\)) in font.*/\1 \2/p' "$log" | sort -u; }
+show_chars() { local ch c s=""; while read -r ch c; do s+="$ch (U+$c) "; done <<< "$1"; echo "${s% }"; }
+map_chars() { local ch c; while read -r ch c; do printf '\\newunicodechar{%s}{{\\%s\\char"%s\\relax}}\n' "$ch" "$2" "$c"; done <<< "$1"; }
+fallback_font() {   # $1: 명령 이름, $2: 번들 파일 접두어, $3: 확장자, $4: PC 글꼴 이름
+  if [ "$bundle" = 1 ]; then
+    printf '\\newfontfamily\\%s{%s}[Path={%s/},Extension=%s,UprightFont=*-Regular,BoldFont=*-Bold]\n' \
+      "$1" "$2" "$(native "$FONTDIR")" "$3"
+  else
+    printf '\\newfontfamily\\%s{%s}\n' "$1" "$4"
+  fi
+}
+
+rc=0; run_pandoc || rc=$?
+if [ $rc = 0 ] && [ "$komode" = xetexko ]; then
+  m1="$(missing_codes)"
+  if [ -n "$m1" ]; then
+    echo "글꼴 대체 후 다시 변환: $(show_chars "$m1")" >&2
+    { fallback_font fbmain Pretendard .otf "$mainfont"; fallback_font fbmono D2Coding .ttf "$komono"
+      map_chars "$m1" fbmain
+    } >> "$kohdr"
+    run_pandoc || rc=$?
+    m2="$(missing_codes)"
+    if [ $rc = 0 ] && [ -n "$m2" ]; then
+      map_chars "$m2" fbmono >> "$kohdr"
+      run_pandoc || rc=$?
+    fi
+  fi
+fi
+[ $rc = 0 ] || exit $rc
+m="$(missing_codes)"
+[ -n "$m" ] && echo "글꼴에 없는 글자: $(show_chars "$m") — 보고서 .md에서 다른 표기로 바꿔야 함"
 echo "생성: $out"

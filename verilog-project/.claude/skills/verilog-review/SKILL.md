@@ -311,10 +311,12 @@ Numbers are assigned in 3.5, so during checks use temporary names (e.g., `ctrl-M
 
 ### 3.6 Wrap-up
 1. Before writing, reread each issue's prose as a reader who has not seen the code, and rewrite what breaks the section 7 "Writing style" rules. Also check each "수정 제안" against the section 7 "Fix proposal" rules: can the code be fixed from the diff alone? Then write `reports/<top>_review_<YYYYMMDD>.md` (section 7 format). Leave the six overview cells **분석 소스, 분석시간, 사용모델, 노력, 소요시간, 토큰 사용량** as `(측정 중)`.
-2. **After the result file is fully written, as the very last tool call**, run the measurement script to fill the six cells. Use the session's source folder and the time recorded in step 0 of 3.1.
+2. **After the result file is fully written, as the very last tool call of the analysis**, run the measurement script to fill the six cells, **and in the same Bash call make the PDF report** (`verilog-report` `make_report.sh`). Use the session's source folder and the time recorded in step 0 of 3.1.
    ```bash
-   python .claude/skills/verilog-review/scripts/session_usage.py --src <소스 폴더> --since <분석 시작 시각> --fill reports/<top>_review_<YYYYMMDD>.md
+   py=$(command -v python || command -v python3); "$py" .claude/skills/verilog-review/scripts/session_usage.py --src <소스 폴더> --since <분석 시작 시각> --fill reports/<top>_review_<YYYYMMDD>.md
+   bash .claude/skills/verilog-report/scripts/make_report.sh reports/<top>_review_<YYYYMMDD>.md
    ```
+   - Do not load the `verilog-report` skill for this; the command is all it needs. One call instead of three saves two full re-reads of the conversation (about 150K tokens each).
    - The script rewrites the six cells in the result file itself. Claude does not copy values by hand. It is done when the last output line is `채움: …`.
    - **Always run it after writing the result file.** Claude Code writes a response to the log only after that response's tool calls finish. If you run it inside the analyzing response, that response's time and tokens are not yet in the log, so 소요시간 and tokens come out far too low.
    - 분석시간 is the analysis start time converted to this PC's local date/time; 소요시간 is from then until the script runs.
@@ -322,9 +324,12 @@ Numbers are assigned in 3.5, so during checks use temporary names (e.g., `ctrl-M
    - 분석 소스 is the number of `.v` `.sv` `.vh` `.svh` files under the source folder and their total line count (blank lines and comments included). Files inside a graybox folder are excluded from the total and shown separately in parentheses.
    - Tokens are read from the session log (`~/.claude/projects/<project key>/*.jsonl`). Total tokens are the sum of input, output, cache read, and cache creation; most of it is cache read.
    - 사용모델 and 노력 (effort) are also read from the same session log, from responses after the analysis start (e.g., `Opus 5.5`, `medium`). If they changed during analysis, they are listed by usage, most first. Claude never guesses them.
-   - If `python` is missing, try `python3` once more. If that also fails, replace the six cells with "측정 불가". Do not stop the analysis because measurement failed.
-3. **Always make the PDF report.** Load the `verilog-report` skill (Skill tool) **in the same response as the step-2 measurement call** (two tool calls in parallel; this saves one full re-read of the conversation), then continue with its procedure without asking the user. Do not load it earlier, before the result file is written. Report once at the end: count per severity, titles of severity "상" issues, result file and PDF paths (`verilog-report` section 6). The only question allowed is the one in `verilog-report` 5.1, when PDF tools are missing.
-   - Time and tokens spent on the report are not included in the overview values (measurement already finished in step 2). The measurement script is still **the last tool call of the analysis**; the report comes after it.
+   - If measurement fails (no Python, etc.), do not fix it by hand or stop: `make_report.sh` writes "측정 불가" in the report for cells still `(측정 중)`.
+3. **The PDF report is always made** by the step-2 call. Read the end of its output:
+   - `build exit=0`, `점검 결과: 문제 없음`, and no `글꼴에 없는 글자` line: the report is done. Go straight to the user report in the next response, with no other tool call (no Read of the PDF, the report, or the template).
+   - Anything else (a problem count, `글꼴에 없는 글자`, `build exit` other than 0, `pdftotext 없음`): load the `verilog-report` skill and follow its section 5 step 2. The only question allowed is the one in `verilog-report` 5.1, when PDF tools are missing. Fixes go into the report `.md` only, never into the result file.
+   - Report once at the end: count per severity, titles of severity "상" issues, result file and PDF paths (`verilog-report` section 6).
+   - Time and tokens spent on the report are not included in the overview values: the measurement script runs before `make_report.sh` in the same call.
    - The user report is in Korean. It also includes the per-request results for the spec's 분석 요청 사항 (section 1) and any differences from the confirmed composition (3.0).
    - End the user report with this line as is: `수정을 반영한 뒤 다시 분석할 때는 /clear로 새 세션을 시작해 주세요. 같은 세션에서는 앞 분석 내용에 끌려 새 문제를 놓치기 쉽습니다.`
 

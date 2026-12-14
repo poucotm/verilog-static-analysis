@@ -8,7 +8,7 @@ description: Turns a verilog-review result file (reports/<top>_review_<date>.md)
 Turn a `verilog-review` result into a PDF report. The report is named with **the top module name and the date**.
 This skill only makes the report. It never re-analyzes or changes the analysis result.
 
-**Complete example: `assets/report_template.md`** (relative to this skill folder). The report has the same structure and the same Markdown syntax as this example. In the normal flow (section 5) the report is assembled from the result file by a shell command, so **do not Read the template**; open it only when the result file is broken and the report has to be fixed by hand.
+**Complete example: `assets/report_template.md`** (relative to this skill folder). The report has the same structure and the same Markdown syntax as this example. In the normal flow (section 5) the report is assembled from the result file by `scripts/make_report.sh`, so **do not Read the template**; open it only when the result file is broken and the report has to be fixed by hand.
 
 ## Language
 
@@ -75,7 +75,7 @@ Do not change the order. The report always ends with the appendix `부록: 점�
   - Last three rows: `분석시간 | 룰 버전`, `사용모델 | 노력`, `소요시간 | 토큰 사용량`, each laid out as cells on one line
   - The filter recognizes the overview table by the header `| 항목 | 내용 |` and picks the first and last three rows by item name. So **write the header and item names exactly as in the example**.
 - **Copy the overview table from the result file as is.** The TOP value in the table is the original module name (case preserved).
-  - If `(측정 중)` remains in the result file (the measurement script did not run), write "측정 불가" in those cells.
+  - If `(측정 중)` remains in the result file (the measurement script did not run), those cells say "측정 불가" (`make_report.sh` replaces them in the report only).
   - Copy the 참고 스펙 row if the result file has it; never create it otherwise.
   - 분석 소스, 분석시간, 룰 버전, 사용모델, 노력, 소요시간, 토큰 사용량 are **the values at analysis time**. Never replace them with the version/model at report time, or with the time/tokens spent on the report.
   - The 룰 버전 value has the form `v<버전> @ POUCO`. If the result file was made under older rules and lacks `@ POUCO`, keep the version and only append ` @ POUCO`.
@@ -205,16 +205,20 @@ At the very end of the report, add `## 부록: 점검 ID와 심각도 기준`. C
 
 ## 5. PDF generation
 
-**Keep the number of calls small.** Every tool call re-reads the whole conversation (about 150K tokens after an analysis), which costs far more than any single step here. The normal flow is exactly three calls after the skill is loaded: **(A) one Bash call** that writes the report, converts, and checks → **(B) Read page 1 of the PDF** → **(C) the final report** (section 6). Do not look at the template, the result file, or the report before (A); everything needed is in the command below.
+**Keep the number of calls small.** Every tool call re-reads the whole conversation (about 150K tokens after an analysis), which costs far more than any single step here. The normal flow is **one Bash call, then the final report** (section 6). Do not look at the template, the result file, the report `.md`, or any page image; the scripts check everything.
 
-1. **(A) Write, convert, and check in one Bash call.** The result file already has the report structure (`verilog-review` section 7 uses `assets/report_template.md` as its format), so the report `.md` is the result file with the title line replaced and the appendix (3.7) appended. Fill in `<top>`, `<TOP>` (top name in upper case), and `<date tag>`, and run as is:
-   ```bash
-   s=.claude/skills/verilog-report; r=reports/pdf/<top>_report_<date tag>
-   mkdir -p reports/pdf && { echo "# <TOP> RTL Analysis Report"; tail -n +2 reports/<top>_review_<date tag>.md; echo; sed -n '/^## 부록/,$p' $s/assets/report_template.md; } > $r.md
-   bash $s/scripts/build_pdf.sh $r.md; e=$?; echo "build exit=$e"
-   if [ $e = 0 ]; then py=$(command -v python || command -v python3); "$py" $s/scripts/check_pdf.py $r.md $r.pdf; fi
-   ```
+- **Right after `verilog-review`**, that skill's measurement call (its 3.6 step 2) already runs `make_report.sh`, so the report is made without loading this skill. This skill is loaded only when that output shows a problem, or when the user asks for a report by itself.
+- **When the user asks for a report by itself**, run:
+  ```bash
+  bash .claude/skills/verilog-report/scripts/make_report.sh reports/<top>_review_<date tag>.md
+  ```
+
+1. **What `make_report.sh` does** (in one call):
+   - writes the report `.md`: the result file with the first line replaced by `# <TOP> RTL Analysis Report`, `(측정 중)` cells replaced by `측정 불가` (3.1), and the appendix (3.7) copied from `assets/report_template.md`. The result file is only read.
+   - converts it with `build_pdf.sh` and prints `build exit=<n>`; if 0, checks the PDF with `check_pdf.py`.
+   - Given a report `.md` (`reports/pdf/<top>_report_<date tag>.md`) instead of a result file, it only converts and checks again. Use this after fixing the report `.md`.
    - `build_pdf.sh` makes a `.pdf` with the same name: body 9pt, margins 12mm, title box, grid tables, section/issue/item heading styles, design-structure figure.
+   - **Characters missing from the fonts** (e.g., `↛`, `∧`, `☐`) are handled by the script: it reads xelatex's warnings, draws those characters with the Korean body font or, failing that, with D2Coding, and converts again (`글꼴 대체 후 다시 변환: …`). Only a character no font has is printed as `글꼴에 없는 글자: …`.
    - **Fonts: the bundled fonts in `assets/fonts/` are used directly by path.** The output looks the same on any PC, and no font installation is needed.
      | Use | Font | License |
      |------|------|------|
@@ -229,16 +233,15 @@ At the very end of the report, add `## 부록: 점검 ID와 심각도 기준`. C
      - summary-table rows that do not come out on one line (title wrapped → shorten the title)
      - code-block lines (cycle tables, diffs) wider than the page (cut off on the right → shorten or split the line)
      - "보기" links without a matching `{#v-…}` heading
-2. **Handling by `build exit`**:
-   - `0`: PDF created; go to step 3.
-   - `2` (tools missing), `3` (no Korean font): **ask the user** following 5.1.
-   - Other errors (LaTeX errors, etc.): if the error message shows something fixable in the Markdown, fix it and run the `build_pdf.sh` and `check_pdf.py` lines again in one call; if it still fails, finalize the `.md` as the report and tell the user the error.
-3. **(B) Read only page 1 of the PDF** (`pages: "1"`) to check the title box, overview table, Korean/Latin spacing, and the design-structure figure (half a page or less, box names readable). Read page 2 too, in the same Read, only if the figure continues there. **Do not Read any other page.**
-   - If `check_pdf.py` reported problems, fix the `.md` (only the lines it named) and run the `build_pdf.sh` and `check_pdf.py` lines again **in one Bash call**. Read a page image again only when the fix changed page 1 or the figure, or when a problem's cause cannot be found from the script output (then only that page).
-   - If it printed `pdftotext 없음`, do not install anything: Read pages 1–3 instead and check what is visible there.
-   - If there are no problems, go straight to the final report (section 6) in the next response; do not make other calls.
-4. If `.md` editing is needed, keep it to the problem lines: the report body must stay faithful to the result file (section 4).
-5. On Windows, run with Git Bash. The `폰트: … — 번들 글꼴(assets/fonts)` line in the conversion log shows whether the bundled fonts were used.
+     - page 1: the title box and 분석 개요, the overview rows merged two items to a line, the design-structure figure drawn as a figure (no `[CTRL]`-style tags left as text) with 요약 starting by page 2
+2. **Handling the output** (decide from the output alone):
+   - `build exit=0`, `점검 결과: 문제 없음`, and no `글꼴에 없는 글자` line: done. Go straight to the final report (section 6) in the next response. Do not Read the PDF or the report.
+   - `점검 결과: 문제 n건` or `글꼴에 없는 글자`: fix **only the lines named, in the report `.md`** (`reports/pdf/…_report_….md`), then run `make_report.sh` on that report `.md`, editing and rerunning **in one Bash call** (e.g., `sed -i` then the command). **Never edit the result file** (`reports/<top>_review_….md`); the report must not change the analysis result. Read a page image only when a problem's cause cannot be found from the script output (then only that page).
+   - `build exit=2` (tools missing), `3` (no Korean font): **ask the user** following 5.1.
+   - Other errors (LaTeX errors, etc.): if the error message shows something fixable in the Markdown, fix the report `.md` and rerun as above in one call; if it still fails, finalize the `.md` as the report and tell the user the error.
+   - If it printed `pdftotext 없음`, do not install anything: Read pages 1–3 of the PDF instead and check what is visible there.
+3. If `.md` editing is needed, keep it to the problem lines: the report body must stay faithful to the result file (section 4).
+4. On Windows, run with Git Bash. The `폰트: … — 번들 글꼴(assets/fonts)` line in the conversion log shows whether the bundled fonts were used.
 
 ### 5.1 When the environment cannot make a PDF
 If tools or Korean fonts are missing and a PDF cannot be made, with the `.md` report already written, **ask the user once** (in Korean) and proceed by the answer. Never install without asking.
@@ -249,7 +252,7 @@ Question (send in Korean as is):
 > 2. 설치하지 않고 Markdown 보고서(`<md 경로>`)로 마치기
 
 - **If 2 is chosen**: finalize the `.md` as the report and go to the final report (section 6).
-- **If 1 is chosen**: install only what is missing with the commands in the table below, then run the step-1 command again from the `bash $s/scripts/build_pdf.sh` line (with the `s=` and `r=` line), in one Bash call.
+- **If 1 is chosen**: install only what is missing with the commands in the table below, then run `make_report.sh` on the report `.md` again, in the same Bash call as the install commands when possible.
   - If an install command fails or lacks permission, stop trying and finalize the `.md` as the report, with the error.
   - If after installation `command -v` still cannot find it (PATH not updated), the script looks in known install paths automatically. If that still fails, tell the user to restart Claude Code in a new terminal.
 - If 2 was already chosen in the same session, do not ask again; produce the `.md`.
