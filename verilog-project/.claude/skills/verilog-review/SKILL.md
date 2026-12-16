@@ -56,6 +56,7 @@ This classification is only a viewpoint for analysis. Do not write a classificat
   - If spec items have IDs (constraint `C1`, intended behavior `I1`, analysis request `R1`, etc.), cite the ID in the issue's 문제 설명 / 심각도 근거 and in the user report (e.g., "스펙 C2에 따라 중간 beat의 부분 wkeep은 가정하지 않음").
   - If the spec has "성능 목표" (performance targets), use them as the baseline for optimization (4.9) judgments.
   - If the spec has "전력 목표" (power targets) or says whether the synthesis tool inserts clock gating automatically, use that as the baseline for power (4.9 C) judgments.
+  - The spec's **"## 리뷰 반영"** section holds reviewer notes on issues of an earlier report, added from that report's summary Excel (3.0 step 0). Each line is `- [<excel name> <NO>] <review> (이전 이슈: <severity> <title>)`. The V-number is the **earlier** report's number, not this analysis's. Read each line by its meaning: a statement that an input never arrives or a condition never occurs is a constraint; "의도된 동작" or "문제 아님" is an intended behavior (that behavior is not raised again by itself); a request to look at something is an analysis request. If this analysis finds the same problem anyway (e.g., the review's condition does not remove it), raise it and say in 문제 설명 which review line it relates to and why it still holds. Report the result for each line in the 3.6 user report, like analysis requests.
   - Never skip the spec's **"분석 요청 사항"** (analysis requests; the same applies if the heading is "요청 사항" or "추가 요청 사항"). Check them (the check order stays as in 3.3). Report each request on one line in the 3.6 user report: the V-number if an issue came out, otherwise "확인함, 문제 없음" with a one-line reason.
 - **Read only**: never modify RTL. Show fixes only as diffs in the result file, complete enough to apply as they are (section 7 "Fix proposal").
 - **Analysis scope**: analyze only Verilog files under the session's source folder. Modules unreachable from top are not analyzed; only list them as "top 미사용 모듈".
@@ -83,8 +84,17 @@ Once top is set (and the source folder, `source` by default), show the compositi
 **(1) Quick composition scan** — do not read logic; only skim module definitions and instances.
 0. **Make the comment-free copy and scan the composition in one Bash call** — this is the first step after the user asks to start the analysis (never at session start or before the guide):
    ```bash
-   py=$(command -v python || command -v python3); "$py" .claude/skills/verilog-review/scripts/strip_comments.py --src <source folder> --out reports/.nocomment --top <top>
+   py=$(command -v python || command -v python3); "$py" .claude/skills/verilog-review/scripts/strip_comments.py --src <source folder> --out reports/.nocomment --top <top>; "$py" .claude/skills/verilog-review/scripts/review_feedback.py --top <top>
    ```
+   - `review_feedback.py` reads (never writes) the earlier reports' summary Excel files (`reports/**/<top>_report_*.xlsx`) and prints rows whose `analysis-spec 반영` cell is checked (V, v, O, o, Y, ✓ …) and whose `리뷰` cell is filled, skipping rows already in `analysis-spec.md`. It prints nothing when there are none; then go on to step 1 with no extra step.
+   - **If it prints `[리뷰 반영 후보] n건`**, ask this before the composition table, and wait for the answer (send in Korean as is; one line per candidate, `<NO> (<severity>) <title> → <review>`):
+     > 이전 보고서 엑셀에서 analysis-spec 반영으로 체크된 리뷰 n건이 있습니다.
+     > - V-001 (상) <제목> → <리뷰> (`<엑셀 이름>`)
+     > analysis-spec.md에 반영할까요? 반영하면 `## 리뷰 반영` 절에 붙이고 이번 분석의 스펙으로 씁니다.
+     - "OK", "네", "ㅇㅇ", "반영해" → run `"$py" .claude/skills/verilog-review/scripts/review_feedback.py --top <top> --apply` (it appends the lines and prints them; do not Read `analysis-spec.md` again: the printed lines are the change), then continue with steps 1–5 and show the composition table **in the same response** as the result of the apply call. Count the appended lines in step 5.
+     - "아니", "안 해", "No" → do not change the spec; continue with steps 1–5 and the composition table.
+     - If the user names only some (e.g., "V-001만"), apply all with `--apply`, then remove the lines not chosen from `analysis-spec.md` with one Edit, in the same response.
+   - If it prints `openpyxl 없음` or `엑셀 읽기 실패`, do not install anything: mention it on one line under the composition table and go on.
    - It deletes and rebuilds `reports/.nocomment/` every time (same folder structure, so `graybox/` stays; include files `.inc` `.h` `.vinc` `.svi` are copied too), then prints `[구성 스캔]` from the copy, so commented-out modules and instances are not counted: files with line counts (`[graybox]` marks), module/interface definitions, instances per module (module, instance name, `file:line`), `` `include `` files (`(사본에 없음)` when missing), and the classification followed from top (분석 / 그레이박스 / 블랙박스 / 미사용 / 중복 정의, with hierarchical instance paths). If top has no definition, it prints the modules that nothing instantiates.
    - **Steps 1–4 use this output; do not Glob, Grep, or Read files to repeat them.** Each extra call re-reads the whole conversation.
    - If Python is missing, do not analyze: tell the user that Python is needed to make the comment-free copy, and stop.
@@ -98,7 +108,7 @@ Once top is set (and the source folder, `source` by default), show the compositi
    - **미사용** (unused): defined but unreachable from top (not analyzed)
    - **확인 필요** (needs confirmation): duplicate definitions with the same name, `` `include `` files missing from the source folder, lines where it is unclear whether they are instances
 5. **Check the spec**: use `analysis-spec.md` as read at session start (read it again if the user said it changed), ignoring everything inside `<!-- -->`, and count:
-   - the number of constraint items (입력·출력 조건), intended behaviors, and analysis request items
+   - the number of constraint items (입력·출력 조건), intended behaviors, and analysis request items, and the number of `## 리뷰 반영` lines
    - if a signal or module name in the spec is not in the code (different name, or unclear which port it means), put it under **확인 필요**.
    - If the file does not exist or has nothing outside the comments, write "참고 스펙: 없음". With no spec, assume every input order/timing the protocol allows (section 1).
    - If the top the user named differs from the spec's `## TOP`, use the user's top and write it on the 참고 스펙 line (`스펙 TOP(<name>)과 다름`).
@@ -123,7 +133,7 @@ Message format (sent in Korean exactly like this; drop rows for categories that 
 
 - 분석 n개 모듈 / n개 파일, 그레이박스 n개, 블랙박스 n개
 - 미사용 (분석하지 않음): old_ctrl (old_ctrl.v)
-- 참고 스펙: analysis-spec.md (제약 4개, 의도된 동작 1개, 분석 요청 2개)   ← 없으면 "없음 (모든 입력 타이밍 가정)"
+- 참고 스펙: analysis-spec.md (제약 4개, 의도된 동작 1개, 분석 요청 2개, 리뷰 반영 1개)   ← 없으면 "없음 (모든 입력 타이밍 가정)"; 리뷰 반영이 없으면 그 항목은 뺀다
 - 확인 필요: …   (예: 스펙의 `tready`가 s_axis_tready / m_axis_tready 중 어느 것인지 모호)
 ````
 - **The table is drawn with box characters, not a Markdown table**, inside a ``` code block so it looks the same in any terminal or editor:
@@ -172,7 +182,7 @@ Message format (sent in Korean exactly like this; drop rows for categories that 
 | Register | Update conditions and priority | Load enable | Signals that decide the value | Reset / clear value | Readers |
 - **Load enable**: the condition guarding the assignment, whatever its name. Write `매 클럭` if the register is assigned unconditionally. Every `매 클럭` row must be judged in M13 (4.9 C "Missing register enable"); do not fill the M13 cell before every such row has been judged.
 - **Readers**: a register with no reader, especially a delayed enable/valid, is a clue (section 0, 4.9 C).
-- **Reset / clear value**: the value set by reset and by every synchronous clear (clear, resync, flush, soft reset), or `없음`. Judge **every row** twice: (a) `없음` on a register used for control (mux select, FSM input, enable, valid, flag) → M1 (4.8); (b) a reset/clear value on a data register that is always overwritten before anything reads it (it never reaches an output or a decision) → M9 "Unneeded reset". Do not fill the M1 or M9 cell before every row has been judged.
+- **Reset / clear value**: the value set by reset and by every synchronous clear (clear, resync, flush, soft reset), or `없음`. Judge **every row** three times: (a) `없음` on a register used for control (mux select, FSM input, enable, valid, flag) → M1 (4.8); (b) a reset/clear value on a data register that is always overwritten before anything reads it (it never reaches an output or a decision) → M9 "Unneeded reset"; (c) `없음` on a register assigned in an always block that **has a reset branch** (assigned under `else` but not under `if (reset)`), control or data alike → M1 "Missing reset in a reset block" (4.8). Do not fill the M1 or M9 cell before every row has been judged.
 - Use this table to check whether the conditions updating the same register overlap or leave combinations uncovered.
 
 **(2) Event flow table** — for each control signal (valid, ready, req, ack, start, done, irq, flush, error, etc.)
@@ -206,7 +216,7 @@ To cover the same scope in the same order every session, follow the order below 
 
 | ID | Check | Technique |
 |:--:|------|:--:|
-| M1 | Reset/init: unreset registers used for control, the first cycles after reset release, reset release order between modules | 4.8 |
+| M1 | Reset/init: unreset registers used for control, registers missing from the reset branch of a reset block, the first cycles after reset release, reset release order between modules | 4.8 |
 | M2 | FSM: transition table, overlapping/missing conditions, default, reachability, recovery | 4.1, 4.2 |
 | M3 | Wait points: is the exit event guaranteed to come? Starvation by a fixed-priority arbiter | 4.4, 4.1 |
 | M4 | Condition combinations/priority: overlaps and gaps among conditions updating the same register | 4.1 |
@@ -220,7 +230,7 @@ To cover the same scope in the same order every session, follow the order below 
 | M12 | Order/count conservation: output order = input order, output count = input count, one `last` per frame | 4.12 |
 | M13 | Optimization — power: registers missing a load enable (not clock-gatable), toggling while the result is unused, activity while idle, memory enables, clock-gating opportunities and gating-friendly coding | 4.9 C |
 | M14 | Clock-gating safety: wake-up condition, open/close timing, reset under gating, manual gating structure | 4.13 |
-| M15 | Arithmetic value range: overflow of accumulators/sums/products, truncation on width change, signed/unsigned mixing, saturation boundaries | 4.14 |
+| M15 | Arithmetic value range: overflow of accumulators/sums/products, truncation on width change, signed/unsigned mixing, saturation boundaries, array index out of range | 4.14 |
 
 **(3) Inter-module checks** — after finishing in-module checks for all modules, apply these from top in instance connection order. Each row is one module that has sub-instances (including top).
 
@@ -336,9 +346,9 @@ Numbers are assigned in 3.5, so during checks use temporary names (e.g., `ctrl-M
 3. **The PDF report is always made** by the step-2 call. Read the end of its output:
    - `build exit=0`, `점검 결과: 문제 없음`, and no `글꼴에 없는 글자` line: the report is done. Go straight to the user report in the next response, with no other tool call (no Read of the PDF, the report, or the template).
    - Anything else (a problem count, `글꼴에 없는 글자`, `build exit` other than 0, `pdftotext 없음`): load the `verilog-report` skill and follow its section 5 step 2. The only question allowed is the one in `verilog-report` 5.1, when PDF tools are missing. Fixes go into the report `.md` only, never into the result file.
-   - Report once at the end: count per severity, titles of severity "상" issues, result file and PDF paths (`verilog-report` section 6).
+   - Report once at the end: count per severity, titles of severity "상" issues, result file, PDF, and summary Excel paths (`verilog-report` section 6).
    - Time and tokens spent on the report are not included in the overview values: the measurement script runs before `make_report.sh` in the same call.
-   - The user report is in Korean. It also includes the per-request results for the spec's 분석 요청 사항 (section 1) and any differences from the confirmed composition (3.0).
+   - The user report is in Korean. It also includes the per-request results for the spec's 분석 요청 사항 and 리뷰 반영 lines (section 1) and any differences from the confirmed composition (3.0).
    - End the user report with this line as is: `수정을 반영한 뒤 다시 분석할 때는 /clear로 새 세션을 시작해 주세요. 같은 세션에서는 앞 분석 내용에 끌려 새 문제를 놓치기 쉽습니다.`
 
 ---
@@ -400,6 +410,12 @@ For each wait point, check:
 - Differences in reset release timing between modules: a module that wakes up first sends signals to a module still in reset.
 - Unreset registers used as mux select, FSM input, enable, or output valid (random values in real hardware).
 - Edge detectors or previous-value compare registers produce false edges right after reset.
+- **Missing reset in a reset block (리셋 누락)**: in an always block that has a reset branch (`if (!rstn) … else …`, sync or async), a register assigned in the `else` side but **not in the reset branch**. Check every such block register by register (one register missing is enough).
+  - Why it is a problem: the register holds X (random in hardware) through reset and until its first load after release. When reset is released, that X flows into whatever reads it (`if (ena)`, a mux select, `ar * br`, a counter), so unknowns propagate from the release cycle. In RTL simulation `if (X)` takes the `else` path, which can hide the problem. The reset also becomes a hold condition for that register (extra mux/enable on it; with an asynchronous reset it cannot map onto a plain reset flop).
+  - Always raise it as an issue, **even when the current code happens to give a harmless value** (e.g., the X enable loads a product of already-reset registers). It is not lint-level and is not exempt under section 8. Registers left out of the reset branch of the same block go into **one issue** that lists them all.
+  - Scenario: a cycle table from reset assertion through the first cycles after release, showing the register as `X`, the reader that uses it, and where the X goes (the first load that makes it defined ends the table).
+  - Severity: **상 (상-4)** if the X can reach a top output, a valid/handshake, an FSM state, or a control signal (enable, select, counter, flag) that decides an output; otherwise **중 (중-8)**. Never 하; the "의도 확인" one-grade lowering does not go below 중.
+  - Fix diff: add the register to the reset branch with its initial value (usually 0, or the idle value of the signal).
 - **Asynchronous reset release**: each clock domain must release an asynchronous reset through a reset synchronizer (assert asynchronously, release synchronously). A raw asynchronous reset released near a clock edge leaves some registers in reset and others out of it for one cycle (metastability, split state). This is checked and recorded under X3 (상-3 if it leads to a functional error).
 - Soft reset/flush that clears only some of the related registers is checked under M11 (4.11), not here.
 
@@ -518,6 +534,12 @@ A bit-width warning by itself is lint and out of scope. Here follow the **value 
 - **Unsigned subtraction**: `a - b` with `b > a` wrapping to a huge value that is then used as a length, remaining count, or compare value.
 - **Saturation/clamp**: is the compare bound correct (off by one, sign of the bound, both directions)? Is saturation applied before the truncation, not after?
 - Evidence: concrete input values and the resulting wrong value (e.g., "x=16'hFFFF가 256번 누적되면 합이 24비트를 넘어 상위 비트가 사라짐"). If the range depends on what the spec allows and the spec is silent, state the condition "입력이 전체 비트 범위를 쓸 수 있다면" in "문제 설명".
+- **Array index out of range**: for every array/memory access (`mem[idx]`, read or write), compare the index range with the declared depth. If the index width can express values outside the range (e.g., `reg [7:0] mem[0:12]` indexed by a 4-bit `rdadr`, so 13–15 are out of range) and nothing guards the access, it is an issue.
+  - Why: an out-of-range read returns X in simulation and an undefined value in hardware, so unknowns propagate to whatever reads the result; the read mux must also cover undefined entries. An out-of-range write is dropped in simulation but, depending on the address decode, may alias onto another entry in hardware.
+  - The default fix is to **bound the index on the access**: read as `rddat <= (rdadr < 13) ? mem[rdadr] : 0;`, write as `if (wren && (wradr < 13))`. This removes the X propagation and keeps the read mux simple. Use the depth parameter or constant from the declaration, not a new literal, when one exists.
+  - Check where the index comes from: a top input, a counter/pointer (also M5: does it wrap at the depth or at the width?), or a computed value. If the driving logic or the spec provably keeps it in range, it is not raised.
+  - Severity: an out-of-range index reachable with input the spec allows (or the spec is silent) → **중-1**, or **상-1** if the wrong value then goes out to a top output under a normal input sequence. In range with the current parameters/usage but not guarded → **하-1**.
+  - Evidence: the declaration line, the index width, and one concrete out-of-range index value with its source (e.g., "rdadr=4'd14이면 mem[14]은 선언 범위 0~12 밖이라 rddat가 X").
 - If the overflow cannot happen with the current parameters but would with others, grade it 하-1.
 
 ---
@@ -838,6 +860,7 @@ Go through the list below **from the top, in order**, and take the grade of the 
 | 상-1 | Occurs under a normal input sequence the spec allows, and wrong data or loss goes out to top outputs |
 | 상-2 | A hang/deadlock/state that cannot be escaped without reset |
 | 상-3 | Missing synchronization, multi-bit CDC, etc. lead from metastability to a functional error |
+| 상-4 | A register missing from the reset branch of a reset block (4.8) whose X after reset release can reach a top output, valid/handshake, FSM state, or an output-deciding control signal |
 
 **중**
 | No. | Condition |
@@ -849,6 +872,7 @@ Go through the list below **from the top, in order**, and take the grade of the 
 | 중-5 | Cycle optimization that doubles throughput or more, or cuts per-transaction latency by 30% or more, at register/mux-level added cost |
 | 중-6 | A path likely to fail timing at the target clock, such as 2+ multiplies or 4+ adds in series within one cycle |
 | 중-7 | Power optimization where a wide datapath (32 bits or more in total), a RAM, or a multiplier toggles, or is loaded with no enable, in most of the cycles in which its result is unused or its input cannot change, and one enable can stop it |
+| 중-8 | A register missing from the reset branch of a reset block (4.8) that does not meet 상-4, even if no wrong value is shown |
 
 **하**
 | No. | Condition |
@@ -861,7 +885,7 @@ Go through the list below **from the top, in order**, and take the grade of the 
 
 **Adjustment rules**
 - If several conditions match, use the highest grade (highest in the list).
-- If the scenario holds but **may be intended design behavior**, lower it one grade (상→중, 중→하, 하 stays). Then append "(의도 확인 필요로 한 단계 낮춤)" to the end of the reason.
+- If the scenario holds but **may be intended design behavior**, lower it one grade (상→중, 중→하, 하 stays; a 상-4/중-8 issue does not go below 중). Then append "(의도 확인 필요로 한 단계 낮춤)" to the end of the reason.
 - If none of the conditions above match, do not raise it as an issue.
 - The 심각도 근거 line is written in Korean: condition number + one sentence. Examples: `상-2: ack가 WAIT_ACK에 들어가기 전에 지나가면 reset 없이는 빠져나오지 못함`, `중-1: 같은 사이클에 flush와 write가 오면 count가 1 어긋남 (의도 확인 필요로 한 단계 낮춤)`
 
@@ -882,7 +906,7 @@ Go through the list below **from the top, in order**, and take the grade of the 
 ## 8. Prohibited
 
 - Running external tools such as simulators, lint, or synthesis / creating testbench or assertion files
-- Raising lint-level items or simple missing signals as issues (when no scenario leads to a problem)
+- Raising lint-level items or simple missing signals as issues (when no scenario leads to a problem). Exception: a register missing from the reset branch of a reset block is always raised (4.8)
 - Generalities without a reachable path (scenario) ("CDC 위험이 있다", "리셋이 없어 위험하다", etc.)
 - Classification codes, classification columns, or confidence marks
 - Code locations (`file:line`) in the summary table, or in details outside the 위치 row (except the fix diff)

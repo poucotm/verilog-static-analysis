@@ -28,6 +28,7 @@ This skill only makes the report. It never re-analyzes or changes the analysis r
 ## 2. Output files
 
 - Reuse the result file's date tag: `reports/<top>_review_20261023_2.md` → `reports/pdf/<top>_report_20261023_2.md` / `.pdf`
+- `make_report.sh` also writes `reports/pdf/<top>_report_<date tag>.xlsx` (`scripts/make_xlsx.py`): the summary table from A3 as `NO | 심각도 | 내용 | 리뷰 | analysis-spec 반영 | 조치`, all cells bordered, centered, wrapped, font D2Coding. The last three columns are for the reviewer: a checked `analysis-spec 반영` cell (V, O …) with a `리뷰` makes the next analysis ask whether to add that review to `analysis-spec.md` (`verilog-review` 3.0 step 0). The Excel is built from the report `.md` (a shortened title is reflected). When an Excel with the same name exists, the reviewer's three cells are carried over by NO. If the file is open in Excel or `openpyxl` is missing, it prints one line and the PDF is still made.
 - Rebuilding from the same result file overwrites the report with the same name (it is the same analysis).
 
 ---
@@ -271,5 +272,5 @@ Question (send in Korean as is):
 ## 6. Final report
 
 Tell the user only the following, briefly, in Korean.
-- path of the generated PDF (if no PDF could be made, the `.md` path and the reason)
+- paths of the generated PDF and the summary `.xlsx` (if no PDF could be made, the `.md` path and the reason)
 - count per severity and titles of severity "상" issues
