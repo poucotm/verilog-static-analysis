@@ -2,7 +2,7 @@
 
 사용법 (분석 세션의 프로젝트 폴더에서, 결과 파일을 다 쓴 뒤 **맨 마지막에** 실행):
     python .claude/skills/verilog-review/scripts/session_usage.py --src rtl/rx --since 2026-10-29T05:10:00Z \
-        --fill reports/rx_top_review_20261029.md
+        --fill reports/rx_top_review_20261029-0/rx_top_review_20261029-0.md
 
 출력 (--fill을 주면 결과 파일 "분석 개요" 표의 해당 행 값을 직접 바꾼다):
     분석 소스: 총 12개 파일, 3,450줄 (그레이박스 2개 파일, 800줄 별도)
@@ -282,7 +282,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--src', help='분석 소스 폴더 (세션에서 지정한 소스 폴더)')
     ap.add_argument('--since', help='분석 시작 시각 (ISO 8601, 예: 2026-10-29T05:10:00Z)')
-    ap.add_argument('--fill', help='값을 채워 넣을 결과 파일 (reports/<top>_review_<날짜>.md)')
+    ap.add_argument('--fill', help='값을 채워 넣을 결과 파일 (reports/<top>_review_<태그>/<top>_review_<태그>.md)')
     ap.add_argument('--project-dir', help='세션 로그 폴더를 직접 지정 (기본: 현재 폴더에서 계산)')
     args = ap.parse_args()
 

@@ -1,6 +1,7 @@
-# 사용법: python make_xlsx.py reports/pdf/<top>_report_<날짜태그>.md
+# 사용법: python make_xlsx.py reports/<top>_review_<태그>/<top>_report_<태그>.md
 # 보고서 .md의 "## 요약" 표에서 NO, 심각도, 내용을 읽어 같은 이름의 .xlsx를 만든다.
-# 시트: A3부터 NO | 심각도 | 내용 | 리뷰 | analysis-spec 반영 | 조치 (뒤 세 칸은 검토자가 채운다).
+# 시트: A3부터 NO | 심각도 | 이슈 항목 | 리뷰 | analysis-spec 반영 | 조치 (뒤 세 칸은 검토자가 채운다).
+# 심각도 칸은 PDF와 같은 색(상 빨강, 중 주황, 하 녹색) 바탕에 흰 굵은 글자로 칠한다.
 # 같은 이름의 .xlsx가 이미 있으면 검토자가 채운 세 칸을 NO 기준으로 옮겨 담는다 (덮어써서 잃지 않게).
 import re
 import sys
@@ -8,12 +9,13 @@ from pathlib import Path
 
 try:
     from openpyxl import Workbook, load_workbook
-    from openpyxl.styles import Alignment, Border, Font, Side
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 except ImportError:
     print("엑셀 요약: openpyxl 없음, 건너뜀 (pip install openpyxl)")
     sys.exit(0)
 
-HEAD = ["NO", "심각도", "내용", "리뷰", "analysis-spec 반영", "조치"]
+HEAD = ["NO", "심각도", "이슈 항목", "리뷰", "analysis-spec 반영", "조치"]
+SEV_FILL = {"상": "B03A2E", "중": "D4730B", "하": "2E7D5B"}  # header.tex의 sevhigh/sevmid/sevlow
 KEEP = HEAD[3:]  # 검토자가 채우는 칸
 WIDTH = {"A": 10.63, "B": 10.63, "C": 80.63, "D": 80.63, "E": 20, "F": 20}
 
@@ -106,6 +108,9 @@ def main():
             cell.border = box
             cell.alignment = center
             cell.font = font
+            if r > 3 and c == 2 and v in SEV_FILL:
+                cell.fill = PatternFill("solid", fgColor=SEV_FILL[v])
+                cell.font = Font(name="D2Coding", size=11, bold=True, color="FFFFFF")
 
     try:
         wb.save(out)

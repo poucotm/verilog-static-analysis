@@ -40,7 +40,7 @@ def scan(top):
                         col = {
                             "no": vals.index("NO"),
                             "sev": vals.index("심각도") if "심각도" in vals else None,
-                            "title": vals.index("내용") if "내용" in vals else None,
+                            "title": next((vals.index(h) for h in ("이슈 항목", "내용") if h in vals), None),
                             "review": vals.index("리뷰"),
                             "mark": next(i for i, v in enumerate(vals) if "반영" in v),
                         }

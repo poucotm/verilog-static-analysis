@@ -50,13 +50,22 @@ This classification is only a viewpoint for analysis. Do not write a classificat
   - Do not show a separate confidence level.
 - **External input assumption**: unless the spec (`analysis-spec.md`) constrains them, assume top inputs may arrive in any order and timing allowed by the protocol. If the spec constrains them, follow the constraint.
 - Do not assume design intent. Read the spec first (code comments are not read; see "Analyze the comment-free copy only").
-  - The spec is the single file `analysis-spec.md` in the project folder. It is read **as is (no copy, no comment stripping) at session start, before the first guide** (CLAUDE.md). Everything inside `<!-- -->` (writing guide and examples) is ignored: never interpreted, used as evidence, or counted. If nothing is left outside the comments, there is no spec. Read it again only if the user says it changed.
+  - The spec is the file `analysis-spec.md` in the project folder, plus the submodule spec files it links (see "## 서브모듈 스펙" below). `analysis-spec.md` is read **as is (no copy, no comment stripping) at session start, before the first guide** (CLAUDE.md). Everything inside `<!-- -->` (writing guide and examples) is ignored: never interpreted, used as evidence, or counted. If nothing is left outside the comments, there is no spec. Read it again only if the user says it changed.
   - The `## TOP` section gives the top module name only. It is not a constraint and is not counted.
   - Behavior listed under the spec's "의도된 동작" (intended behavior) is not raised as an issue by itself. Other problems caused by that behavior are raised.
   - If spec items have IDs (constraint `C1`, intended behavior `I1`, analysis request `R1`, etc.), cite the ID in the issue's 문제 설명 / 심각도 근거 and in the user report (e.g., "스펙 C2에 따라 중간 beat의 부분 wkeep은 가정하지 않음").
   - If the spec has "성능 목표" (performance targets), use them as the baseline for optimization (4.9) judgments.
   - If the spec has "전력 목표" (power targets) or says whether the synthesis tool inserts clock gating automatically, use that as the baseline for power (4.9 C) judgments.
   - The spec's **"## 리뷰 반영"** section holds reviewer notes on issues of an earlier report, added from that report's summary Excel (3.0 step 0). Each line is `- [<excel name> <NO>] <review> (이전 이슈: <severity> <title>)`. The V-number is the **earlier** report's number, not this analysis's. Read each line by its meaning: a statement that an input never arrives or a condition never occurs is a constraint; "의도된 동작" or "문제 아님" is an intended behavior (that behavior is not raised again by itself); a request to look at something is an analysis request. If this analysis finds the same problem anyway (e.g., the review's condition does not remove it), raise it and say in 문제 설명 which review line it relates to and why it still holds. Report the result for each line in the 3.6 user report, like analysis requests.
+  - The spec's **"## 서브모듈 스펙"** section links spec files for submodules, one per line: `- <path>` or `- <module> : <path>`. The path is relative to the project folder and may point outside it (e.g., `../rx_ctrl/analysis-spec.md`, another project's spec); a linked path is an access the user asked for, so Read only that file there (no Glob, Grep, or listing around it). Read the linked files in 3.0 step 5 (one parallel Read batch, as is, no copy), ignoring everything inside `<!-- -->` like `analysis-spec.md`. A linked file uses the same sections as `analysis-spec.md`:
+    - **Which module**: with `- <path>` only, the module is the one named in the linked file's `## TOP` section (read the same way as the top spec's TOP). With `- <module> : <path>`, the written module wins; if the linked file's TOP names a different module, put it under **확인 필요**. If the TOP is missing, empty, or ambiguous and no module is written, put it under **확인 필요** and do not use that link.
+    - Its `## 리뷰 반영` lines are used as that module's spec items (read as in the bullet above). Its `## 서브모듈 스펙` section is ignored (links are one level only).
+    - Its items apply **only to that module, at every instance of it**:
+      - **입력 & 파라미터 조건**: constraints on that module's input ports and parameters. Analyze the module's internal logic under them (the same as the external input assumption above, at that module's boundary). If a parent visibly drives the port so that the constraint breaks, on a path the top spec allows, raise it at the parent's driving line as a spec–code difference and do not decide which side is right.
+      - **출력 조건**: what that module's outputs must meet; check it like the top's output conditions.
+      - **의도된 동작, 성능·전력 목표, 요청 사항**: as for the top spec, limited to that module. Report each request in the 3.6 user report with the module name in front (`rx_ctrl: …`). Cite IDs as `<module> 스펙 C2`.
+      - For a black box or gray box, the linked spec is that module's known behavior (section 5 "What is known"); do not raise issues inside it, only use it to judge the analyzed modules around it.
+      - If the top spec and a submodule spec say different things about the same signal, put it under **확인 필요** in 3.0 and follow the user's answer.
   - Never skip the spec's **"분석 요청 사항"** (analysis requests; the same applies if the heading is "요청 사항" or "추가 요청 사항"). Check them (the check order stays as in 3.3). Report each request on one line in the 3.6 user report: the V-number if an issue came out, otherwise "확인함, 문제 없음" with a one-line reason.
 - **Read only**: never modify RTL. Show fixes only as diffs in the result file, complete enough to apply as they are (section 7 "Fix proposal").
 - **Analysis scope**: analyze only Verilog files under the session's source folder. Modules unreachable from top are not analyzed; only list them as "top 미사용 모듈".
@@ -67,8 +76,9 @@ This classification is only a viewpoint for analysis. Do not write a classificat
 
 ## 2. Result File
 
-- Create **exactly one** analysis result file: **`reports/<top>_review_<YYYYMMDD>.md`** (`<top>` is the top module name, the date is the analysis date).
-- If a file with the same name exists for the same day, append `_2`, `_3`. Never overwrite an existing file.
+- Create **exactly one** analysis result file: **`reports/<top>_review_<tag>/<top>_review_<tag>.md`**, in its own folder (`<top>` is the top module name; `<tag>` is `<YYYYMMDD>-<n>`, the analysis date and a sequence number). The Write tool creates the folder.
+- `<n>` starts at `0` and counts up for each analysis of the same top on the same day: the first is `-0`, then `-1`, `-2` (one more than the largest existing `<n>` for that top and date). Never overwrite an existing folder or file.
+- The report `.md`, `.pdf`, `.html`, and summary `.xlsx` (`<top>_report_<tag>.*`) are made in the same folder by `make_report.sh`.
 - Do not save working notes such as relationship or flow tables as separate files.
 - Do not consult previous result files. Analyze everything from the current code every time.
 - **Re-analysis in the same session is a full analysis.** Earlier working notes, tables, coverage cells, issues, and conclusions in this conversation are not used, even if they are still in context. Reread every source file, rebuild every 3.2 table from scratch, and judge every cell again. Do not check earlier issues off as "fixed" and stop there: an earlier issue being gone says nothing about the rest of the code. A re-analysis takes about as long as the first one.
@@ -109,6 +119,7 @@ Once top is set (and the source folder, `source` by default), show the compositi
    - **확인 필요** (needs confirmation): duplicate definitions with the same name, `` `include `` files missing from the source folder, lines where it is unclear whether they are instances
 5. **Check the spec**: use `analysis-spec.md` as read at session start (read it again if the user said it changed), ignoring everything inside `<!-- -->`, and count:
    - the number of constraint items (입력·출력 조건), intended behaviors, and analysis request items, and the number of `## 리뷰 반영` lines
+   - if there is a `## 서브모듈 스펙` section, Read all linked files in one parallel batch and count the same items per module. A linked module that is not in this composition (not reachable from top), a missing file, or a link whose module cannot be decided (see section 1) goes under **확인 필요** and that link is not used.
    - if a signal or module name in the spec is not in the code (different name, or unclear which port it means), put it under **확인 필요**.
    - If the file does not exist or has nothing outside the comments, write "참고 스펙: 없음". With no spec, assume every input order/timing the protocol allows (section 1).
    - If the top the user named differs from the spec's `## TOP`, use the user's top and write it on the 참고 스펙 line (`스펙 TOP(<name>)과 다름`).
@@ -134,6 +145,7 @@ Message format (sent in Korean exactly like this; drop rows for categories that 
 - 분석 n개 모듈 / n개 파일, 그레이박스 n개, 블랙박스 n개
 - 미사용 (분석하지 않음): old_ctrl (old_ctrl.v)
 - 참고 스펙: analysis-spec.md (제약 4개, 의도된 동작 1개, 분석 요청 2개, 리뷰 반영 1개)   ← 없으면 "없음 (모든 입력 타이밍 가정)"; 리뷰 반영이 없으면 그 항목은 뺀다
+- 서브모듈 스펙: rx_ctrl (../rx_ctrl/analysis-spec.md: 제약 2개, 분석 요청 1개), fifo_core (specs/fifo_core_spec.md: 제약 1개, 출력 조건 2개)   ← `## 서브모듈 스펙` 링크가 없으면 이 줄은 뺀다
 - 확인 필요: …   (예: 스펙의 `tready`가 s_axis_tready / m_axis_tready 중 어느 것인지 모호)
 ````
 - **The table is drawn with box characters, not a Markdown table**, inside a ``` code block so it looks the same in any terminal or editor:
@@ -158,9 +170,9 @@ Message format (sent in Korean exactly like this; drop rows for categories that 
 - Use the confirmed composition as is in steps 1–2 of 3.1. If you find something during analysis that differs from the confirmed composition (a missed instance, etc.), analyze according to the actual code and state what differed, separately, in the 3.6 user report.
 
 ### 3.1 Understand the structure
-0. **Record the analysis start time and the existing result files in one call.** Before reading source files, run the command below and keep both outputs as working notes. The time is used in 3.6 to compute 분석시간, 소요시간, and 토큰 사용량. The file list decides the result file name (`_2`, `_3` when today's name already exists, section 2), so **do not list `reports/` again before writing**. Run it in the first response after the user's last answer in 3.0, never during the pre-check. Read the source files in the same response (parallel calls).
+0. **Record the analysis start time and the existing result files in one call.** Before reading source files, run the command below and keep both outputs as working notes. The time is used in 3.6 to compute 분석시간, 소요시간, and 토큰 사용량. The folder list decides the result file's `<n>` (section 2), so **do not list `reports/` again before writing**. Run it in the first response after the user's last answer in 3.0, never during the pre-check. Read the source files in the same response (parallel calls).
    ```bash
-   date -u +%Y-%m-%dT%H:%M:%SZ; date +%Y%m%d; ls reports/*_review_*.md 2>/dev/null
+   date -u +%Y-%m-%dT%H:%M:%SZ; date +%Y%m%d; ls -d reports/*_review_*/ 2>/dev/null
    ```
 1. Build the module hierarchy by following instances from top. Start from the composition confirmed in 3.0. (This becomes the `hier` block in section 7 "설계 구조".)
 2. Identify black boxes (section 5) and grayboxes (section 5.5). Use the classification confirmed in 3.0.
@@ -328,11 +340,11 @@ Numbers are assigned in 3.5, so during checks use temporary names (e.g., `ctrl-M
 3. Replace temporary names in the coverage table with numbers. If any cell is still empty, finish that check.
 
 ### 3.6 Wrap-up
-1. Before writing, reread each issue's prose as a reader who has not seen the code, and rewrite what breaks the section 7 "Writing style" rules. Also check each "수정 제안" against the section 7 "Fix proposal" rules: can the code be fixed from the diff alone? Then write `reports/<top>_review_<YYYYMMDD>.md` (section 7 format), named from the file list noted in 3.1 step 0 without listing `reports/` again. Leave the six overview cells **분석 소스, 분석시간, 사용모델, 노력, 소요시간, 토큰 사용량** as `(측정 중)`.
+1. Before writing, reread each issue's prose as a reader who has not seen the code, and rewrite what breaks the section 7 "Writing style" rules. Also check each "수정 제안" against the section 7 "Fix proposal" rules: can the code be fixed from the diff alone? Then write `reports/<top>_review_<tag>/<top>_review_<tag>.md` (section 7 format), named from the folder list noted in 3.1 step 0 without listing `reports/` again. Leave the six overview cells **분석 소스, 분석시간, 사용모델, 노력, 소요시간, 토큰 사용량** as `(측정 중)`.
 2. **After the result file is fully written, as the very last tool call of the analysis**, run the measurement script to fill the six cells, **and in the same Bash call make the PDF report** (`verilog-report` `make_report.sh`). Use the session's source folder and the time recorded in step 0 of 3.1.
    ```bash
-   py=$(command -v python || command -v python3); "$py" .claude/skills/verilog-review/scripts/session_usage.py --src <소스 폴더> --since <분석 시작 시각> --fill reports/<top>_review_<YYYYMMDD>.md
-   bash .claude/skills/verilog-report/scripts/make_report.sh reports/<top>_review_<YYYYMMDD>.md
+   py=$(command -v python || command -v python3); "$py" .claude/skills/verilog-review/scripts/session_usage.py --src <소스 폴더> --since <분석 시작 시각> --fill reports/<top>_review_<tag>/<top>_review_<tag>.md
+   bash .claude/skills/verilog-report/scripts/make_report.sh reports/<top>_review_<tag>/<top>_review_<tag>.md
    ```
    - Do not load the `verilog-report` skill for this; the command is all it needs. One call instead of three saves two full re-reads of the conversation (about 150K tokens each).
    - The script rewrites the six cells in the result file itself. Claude does not copy values by hand. It is done when the last output line is `채움: …`.
@@ -346,9 +358,9 @@ Numbers are assigned in 3.5, so during checks use temporary names (e.g., `ctrl-M
 3. **The PDF report is always made** by the step-2 call. Read the end of its output:
    - `build exit=0`, `점검 결과: 문제 없음`, and no `글꼴에 없는 글자` line: the report is done. Go straight to the user report in the next response, with no other tool call (no Read of the PDF, the report, or the template).
    - Anything else (a problem count, `글꼴에 없는 글자`, `build exit` other than 0, `pdftotext 없음`): load the `verilog-report` skill and follow its section 5 step 2. The only question allowed is the one in `verilog-report` 5.1, when PDF tools are missing. Fixes go into the report `.md` only, never into the result file.
-   - Report once at the end: count per severity, titles of severity "상" issues, result file, PDF, and summary Excel paths (`verilog-report` section 6).
+   - Report once at the end: count per severity, titles of severity "상" issues, and the result folder path, which holds the result file, PDF, HTML, and summary Excel (`verilog-report` section 6).
    - Time and tokens spent on the report are not included in the overview values: the measurement script runs before `make_report.sh` in the same call.
-   - The user report is in Korean. It also includes the per-request results for the spec's 분석 요청 사항 and 리뷰 반영 lines (section 1) and any differences from the confirmed composition (3.0).
+   - The user report is in Korean. It also includes the per-request results for the spec's 분석 요청 사항, the submodule specs' 요청 사항, and 리뷰 반영 lines (section 1) and any differences from the confirmed composition (3.0).
    - End the user report with this line as is: `수정을 반영한 뒤 다시 분석할 때는 /clear로 새 세션을 시작해 주세요. 같은 세션에서는 앞 분석 내용에 끌려 새 문제를 놓치기 쉽습니다.`
 
 ---
@@ -555,7 +567,7 @@ A bit-width warning by itself is lint and out of scope. Here follow the **value 
 4. If an `` `include ``d file is not in the source folder, it cannot be handled as a black box. Mark the modules depending on it as not analyzed and give the reason.
 
 ### What is known / what is not assumed
-- Known: port connections, parameter values passed, bit width / domain / nature of connected signals, the spec `analysis-spec.md` (state that it is spec-based)
+- Known: port connections, parameter values passed, bit width / domain / nature of connected signals, the spec `analysis-spec.md` and that module's linked submodule spec (state that it is spec-based)
 - Unknown without a spec: input→output latency, output clock domain, reset behavior and output values right after reset, handshake rules, whether outputs are pulse or level
 
 ### Judgment
@@ -637,7 +649,7 @@ Scenarios to try first:
 
 ---
 
-## 7. Result File Format (`reports/<top>_review_<YYYYMMDD>.md`)
+## 7. Result File Format (`reports/<top>_review_<tag>/<top>_review_<tag>.md`)
 
 The skeleton below, with the rules in this section and the cycle-table format in section 6, is the complete format. **Do not Read `.claude/skills/verilog-report/assets/report_template.md`** (the report skill's filled-in example with the same structure): opening it costs one more call that re-reads the whole conversation, and its content stays in every later call. The result file has the same structure as that example, except the first-line title is `# <top> 정적 분석 결과` and there is no appendix (the report adds it).
 **The whole result file is written in Korean.** Headings, table headers, and item names are the exact Korean literals shown below.
@@ -765,7 +777,7 @@ init → state → ready → 출력 ready
 - **블랙박스 / 그레이박스**: count and module names. If none, "없음".
 - **룰 버전**: the rule version used for the analysis (the value in CLAUDE.md's "룰 버전" section) followed by one space and `@ POUCO`. Example: `v0.8.21 @ POUCO`
 - **TOP**: item name in uppercase `TOP`; value is the module name as is (case preserved).
-- **참고 스펙**: `analysis-spec.md` if it was used (confirmed in 3.0). **If no spec was used, omit this row.**
+- **참고 스펙**: `analysis-spec.md` if it was used (confirmed in 3.0), followed by the linked submodule specs used, as `` `<path>` (<module>) `` (e.g., `` `analysis-spec.md`, `specs/rx_ctrl_spec.md` (rx_ctrl) ``). **If no spec was used, omit this row.**
 - **분석 소스 / 분석시간 / 사용모델 / 노력 / 소요시간 / 토큰 사용량**: write `(측정 중)` in the result file; `session_usage.py --fill` in step 2 of 3.6 replaces them with real values (e.g., `총 12개 파일, 3,450줄`, `2026-10-29 14:10`, `Opus 5.5`, `medium`, `12분 30초`, `총 1.85M (출력 42K)`). If measurement fails, "측정 불가".
 - If there is unanalyzed scope or modules unused by top, add `| 미분석 범위 | … |` and `| top 미사용 모듈 | … |` rows at the end of the table.
 
@@ -926,6 +938,6 @@ Go through the list below **from the top, in order**, and take the grade of the 
 - Asserting black-box internal behavior by guessing
 - Raising problems that start and end inside a graybox; proposing fixes to graybox code
 - Using Verilog files outside the source folder in the analysis
-- Reading, searching, listing, or writing anything outside the project folder and its subfolders unless the user says so (scripts' own temp files, fonts, and session log excepted; CLAUDE.md 일반 원칙)
-- Creating analysis result files other than `reports/<top>_review_<YYYYMMDD>.md`
+- Reading, searching, listing, or writing anything outside the project folder and its subfolders unless the user says so (scripts' own temp files, fonts, session log, and the files linked in the spec's `## 서브모듈 스펙` excepted; CLAUDE.md 일반 원칙)
+- Creating analysis result files other than `reports/<top>_review_<tag>/<top>_review_<tag>.md`
 - Writing responses or the result file in English (everything the user sees is Korean)
