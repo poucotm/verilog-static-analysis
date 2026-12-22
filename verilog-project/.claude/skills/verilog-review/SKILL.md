@@ -571,7 +571,7 @@ A bit-width warning by itself is lint and out of scope. Here follow the **value 
 - Unknown without a spec: input→output latency, output clock domain, reset behavior and output values right after reset, handshake rules, whether outputs are pulse or level
 
 ### Judgment
-- If the conclusion depends on the black box's internal behavior, write in "문제 설명" **the condition the black box must satisfy for no problem to occur**, and put the same condition in "블랙박스 확인 사항".
+- If the conclusion depends on the black box's internal behavior, write on the "문제가 되지 않는 조건" line of 발생 조건 **the condition the black box must satisfy for no problem to occur**, and put the same condition in "블랙박스 확인 사항".
   Example: "`u_fifo.rd_valid`가 `rd_en` 후 정확히 1클럭에 올라와야 데이터 정렬이 맞음. 2클럭 이상이면 출력 데이터가 어긋남."
 - Problems that can be judged from outside the black box are judged normally (e.g., a black-box output used in another domain without synchronization, a black-box output used in a control path right after reset, different parameters between instances of the same black box breaking the parent logic's assumptions).
 
@@ -720,7 +720,7 @@ rx_top
 
 #### 문제 설명
 
-원래 하려는 동작 → 잘못되는 상황 → 그 상황에서 실제 동작 → 밖에서 보이는 결과 → 문제가 되지 않는 경우 ("Writing style")
+원래 하려는 동작 → 잘못되는 상황 → 그 상황에서 실제 동작 → 밖에서 보이는 결과 ("Writing style")
 
 #### 신호 흐름
 
@@ -729,6 +729,9 @@ init → state → ready → 출력 ready
 #### 발생 조건
 
 한두 문장: 어떤 입력 순서·타이밍에서 생기는지
+
+- 문제가 되지 않는 조건: (오류 이슈만, 있을 때) 무엇이 보장되면 생기지 않는지
+- 의도 확인: (오류 이슈만, 필요할 때) 설계자에게 확인할 질문 한 문장
 
 #### 사이클 표
 
@@ -806,9 +809,19 @@ init → state → ready → 출력 ready
 - **위치** row: one representative location where the problem starts (`file:line`). Two at most, joined with `, `, only if really needed.
 - **Code locations (`file:line`) go only in this 위치 row.** The rest of the detail uses signal names only (the fix diff is the exception).
 - Signal flow joins signal names with `→`: `init → state → ready → 출력 ready`
-- **발생 조건**: one or two sentences giving the input order and timing that trigger it (and the spec/black-box condition it depends on, if any).
+- **발생 조건**: one or two sentences giving the input order and timing that trigger it (and the spec/black-box condition it depends on, if any). For an **error issue** (severity reason 상-1–4, 중-1–4, 중-8, 하-1; not the cycle, area, timing, power, or unreachable-state ones), add these lines after the description as a bullet list, each only when it applies:
+  - `- 문제가 되지 않는 조건: …` — what, if guaranteed, keeps the problem from occurring: an input order or interval, a parameter or setting range, a black-box behavior, a way of use. Concrete enough to copy into `analysis-spec.md` as a constraint, and checked against the cycle table: with the condition met, the failing cycle must not happen. Do not write a condition the code or the spec already guarantees (then it is not an issue; 하-1 is the exception: write the current assumption that must keep holding) or one that only restates the trigger ("이 상황이 없으면").
+  - `- 의도 확인: …` — one question the designer can answer, when the behavior may be intended, and what the answer changes. **Required when the severity was lowered for possible intent** (severity procedure below).
+  - Both may appear. If the problem occurs in every normal use and cannot be intended, write neither; never invent one to fill the line.
+  - Example:
+    ```
+    fifo_core가 data_valid가 0인 사이클에 data_last를 1로 낼 때 생긴다.
 
-### Writing style (요약, 발생 가능한 문제, 문제 설명)
+    - 문제가 되지 않는 조건: fifo_core가 data_last를 항상 data_valid와 같은 사이클에만 1로 낸다.
+    - 의도 확인: 빈 프레임도 결과를 한 번 내보내는 것이 의도인가? 의도라면 이슈가 아니다.
+    ```
+
+### Writing style (요약, 발생 가능한 문제, 문제 설명, 발생 조건)
 Write for a reader who knows digital design but has **not read this code**. The prose explains; the cycle table and the diff prove.
 - **Explain by meaning, not by expression.** No Verilog expressions or operators in prose (`~clear & wrproc`, `sizex > 0 && wrent`, `==`, `<=`). Say what the logic does: "clear가 아닌 동안의 wrproc를 한 클럭 늦춘 값". Expressions appear only in the diff. Stating the value of a signal is not an expression and is fine (`ready가 1인 동안`, `valid=0인 사이클`).
 - **One fact per sentence, at most two signal names per sentence.** Split a sentence that lists what several signals do.
@@ -819,14 +832,14 @@ Write for a reader who knows digital design but has **not read this code**. The 
   2. the situation in which it goes wrong
   3. what the logic actually does in that situation
   4. what is seen from outside as a result
-  5. when it is not a problem (intended behavior, spec condition), if any
+  When it is not a problem goes in 발생 조건, not here.
 - **No shorthand in prose**: cycle labels such as `L+1`, `N-1`, or stage numbers are used only inside the cycle table and its reading lines. In prose say "마지막 입력 다음 사이클".
 - Do not pack a derivation into parentheses. If a reason needs a sentence, give it a sentence.
 - Numbers come with what they count: "32단" → "조건부 증가 32단", "512비트" → "mem 64칸 × 8비트 = 512비트".
 
 Example (문제 설명):
 - Bad: `alwrproc는 ~clear & wrproc로 만들어져 clear 사이클 다음에 0이 되고, wrstt는 wrproc & ~alwrproc라서 clear가 풀린 첫 사이클에 wrproc가 아직 1이면 프레임 시작으로 판단한다.`
-- Good: `이 블록은 wrproc가 0에서 1로 바뀌는 순간을 프레임 시작으로 본다. 이를 위해 한 클럭 전의 wrproc를 alwrproc(이전 사이클의 구간 표시)에 기억해 둔다. 그런데 clear가 오면 이 기억이 0으로 지워진다. clear가 풀렸을 때 wrproc가 아직 1이면, 블록은 구간이 방금 시작된 것으로 착각한다. 그 결과 프레임의 남은 뒷부분이 새 프레임처럼 따로 출력된다. clear를 프레임 사이에서만 쓴다면 문제가 되지 않는다.`
+- Good: `이 블록은 wrproc가 0에서 1로 바뀌는 순간을 프레임 시작으로 본다. 이를 위해 한 클럭 전의 wrproc를 alwrproc(이전 사이클의 구간 표시)에 기억해 둔다. 그런데 clear가 오면 이 기억이 0으로 지워진다. clear가 풀렸을 때 wrproc가 아직 1이면, 블록은 구간이 방금 시작된 것으로 착각한다. 그 결과 프레임의 남은 뒷부분이 새 프레임처럼 따로 출력된다.`
 
 ### Fix proposal (수정 제안)
 The diff must be **complete enough to apply as it is**. A reader should be able to fix the code from the diff alone.
@@ -897,7 +910,7 @@ Go through the list below **from the top, in order**, and take the grade of the 
 
 **Adjustment rules**
 - If several conditions match, use the highest grade (highest in the list).
-- If the scenario holds but **may be intended design behavior**, lower it one grade (상→중, 중→하, 하 stays; a 상-4/중-8 issue does not go below 중). Then append "(의도 확인 필요로 한 단계 낮춤)" to the end of the reason.
+- If the scenario holds but **may be intended design behavior**, lower it one grade (상→중, 중→하, 하 stays; a 상-4/중-8 issue does not go below 중). Then append "(의도 확인 필요로 한 단계 낮춤)" to the end of the reason, and write the "의도 확인" line in 발생 조건.
 - If none of the conditions above match, do not raise it as an issue.
 - The 심각도 근거 line is written in Korean: condition number + one sentence. Examples: `상-2: ack가 WAIT_ACK에 들어가기 전에 지나가면 reset 없이는 빠져나오지 못함`, `중-1: 같은 사이클에 flush와 write가 오면 count가 1 어긋남 (의도 확인 필요로 한 단계 낮춤)`
 

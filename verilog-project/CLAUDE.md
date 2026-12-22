@@ -26,7 +26,7 @@
 
 <!-- 안내 시작 -->
 ╭─────────────────────────────────────────────────────────────────────────────────────────────────────•••
-│ `Verilog RTL 정적 분석 룰 v0.9.7 (2026-12-21)`
+│ `Verilog RTL 정적 분석 룰 v0.9.9 (2026-12-22)`
 │ - 분석할 Verilog 파일들을 소스 폴더에 넣어주세요. (프로젝트 하위, 따로 지정하지 않으면 `source`)
 │ - 신호는 보지만, 분석이 필요 없는 소스(검증된 IP 등)는 소스 폴더 아래 `graybox` 폴더에 넣어 주세요.
 │ - 소스 폴더에 없는 모듈은 자동적으로 블랙박스로 분석합니다.
@@ -68,8 +68,8 @@
   - 구성이 맞다는 답을 받으면 바로 분석을 시작한다. 분석이 끝나면 **묻지 않고 항상 PDF 보고서까지 만든다** (`/verilog-report`).
 
 ## 룰 버전
-- 버전: v0.9.7
-- 날짜: 2026-12-21
+- 버전: v0.9.9
+- 날짜: 2026-12-22
 - 구성: CLAUDE.md, verilog-review skill, verilog-report skill
 
 버전 줄은 `Verilog RTL 정적 분석 룰 v<버전> (<날짜>)` 형식으로 출력한다. 위 "세션 시작 규칙"과 "정보 요청"에서 쓴다.
@@ -109,7 +109,7 @@
 
 ## 도구 사용
 - **분석은 코드를 읽어서만 한다 (정적 분석).** 시뮬레이터(iverilog, verilator 등), lint, 합성 도구(yosys 등), 정형 검증 도구는 설치되어 있어도 실행하지 않는다. 테스트벤치나 assertion 파일도 만들지 않는다.
-- 분석 중 쓰는 것은 파일 읽기와 검색(Read, Grep, Glob 등)뿐이다. 예외로 아래 명령은 실행한다: 주석을 지운 분석용 사본 만들기와 구성 스캔(`.claude/skills/verilog-review/scripts/strip_comments.py --top <top>`, 소스 원본은 읽기만 하고 사본을 `reports/.nocomment/`에 만든 뒤 모듈 정의·인스턴스·분류를 출력한다. 분석 시작 요청 후 사전 확인 첫 단계에서만 실행한다), 같은 호출에서 이전 보고서 엑셀의 리뷰 반영 후보 확인(`.claude/skills/verilog-review/scripts/review_feedback.py --top <top>`, 엑셀은 읽기만 한다. 사용자가 반영에 OK하면 `--apply`로 `analysis-spec.md`에 붙인다), 분석 시작 시각과 기존 결과 파일 기록(`date -u +%Y-%m-%dT%H:%M:%SZ; date +%Y%m%d; ls reports/*_review_*.md`, 한 번의 호출), `.claude/skills/verilog-review/scripts/session_usage.py` (소스 파일 줄 수를 세고 세션 로그를 읽기만 한다).
+- 분석 중 쓰는 것은 파일 읽기와 검색(Read, Grep, Glob 등)뿐이다. 예외로 아래 명령은 실행한다: 주석을 지운 분석용 사본 만들기와 구성 스캔(`.claude/skills/verilog-review/scripts/strip_comments.py --top <top>`, 소스 원본은 읽기만 하고 사본을 `reports/.nocomment/`에 만든 뒤 모듈 정의·인스턴스·분류를 출력한다. 분석 시작 요청 후 사전 확인 첫 단계에서만 실행한다), 같은 호출에서 이전 보고서 엑셀의 리뷰 반영 후보 확인(`.claude/skills/verilog-review/scripts/review_feedback.py --top <top>`, 엑셀은 읽기만 한다. 사용자가 반영에 OK하면 `--apply`로 `analysis-spec.md`에 붙인다), 분석 시작 시각과 기존 결과 파일 기록(`date -u +%Y-%m-%dT%H:%M:%SZ; date +%Y%m%d; ls -d reports/*_review_*/`, 한 번의 호출), `.claude/skills/verilog-review/scripts/session_usage.py` (소스 파일 줄 수를 세고 세션 로그를 읽기만 한다).
 - PDF 변환에만 pandoc + xelatex를 쓴다. 없으면 설치할지, Markdown 보고서로 마칠지 사용자에게 묻는다 (`verilog-report` 5.1). 묻기 전에는 설치하지 않는다.
 - PDF 보고서는 분석 마지막 측정 명령과 같은 Bash 호출에서 `.claude/skills/verilog-report/scripts/make_report.sh`로 만들고, `check_pdf.py`로 글자로만 점검한다. 쪽 이미지는 보지 않는다 (`verilog-report` 5장). 점검에 문제가 있을 때만 `verilog-report` skill을 불러 보고서 `.md`만 고친다 (결과 파일은 고치지 않는다).
 - 실행 환경이 Windows일 수 있다. 셸 명령은 Bash(Git Bash) 기준으로 쓰고, 경로는 `/` 구분자를 사용한다.
